@@ -1,3 +1,11 @@
+/*
+ * @Author: Kamie1103 2758999734@qq.com
+ * @Date: 2026-04-10 14:58:23
+ * @LastEditors: Kamie1103 2758999734@qq.com
+ * @LastEditTime: 2026-04-10 15:54:08
+ * @FilePath: \PinyRadar\Src\System\Cmd\Cmd.hpp
+ * @Description: 这是默认设置,请设置`customMade`, 打开koroFileHeader查看配置 进行设置: https://github.com/OBKoro1/koro1FileHeader/wiki/%E9%85%8D%E7%BD%AE
+ */
 #pragma once
 
 #include "MsgImpl.hpp"
@@ -27,7 +35,7 @@ private:
     EventGroupHandle_t eventGroup_{ xEventGroupCreate() };
 
 #if EXTENSION_DT7
-    RcMsgHandler<RCDevType_e::DT7> rcDT7Handler_{ &SBUS_UART, eventGroup_ };
+    // RcMsgHandler<RCDevType_e::DT7> rcDT7Handler_{ &SBUS_UART, eventGroup_ };
 #elif EXTENSION_ET08A
     RcMsgHandler<RCDevType_e::ET08A> rcET08AHandler_{ &SBUS_UART, eventGroup_ };
 #endif

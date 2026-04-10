@@ -4,6 +4,10 @@
 #include "CommManager.hpp"
 #endif
 
+#if APP_USE_GIMBAL && TARGET_STM32H723
+#include "Dac8563.hpp"
+#endif
+
 #include "Cmd.hpp"
 #include "Test/TestModule.hpp"
 #include "Bsp.hpp"
@@ -15,6 +19,10 @@
 
 #if APP_USE_DAEMONS
 #include "Daemons.hpp"
+#endif
+
+#if APP_USE_GIMBAL && TARGET_STM32H723
+extern SPI_HandleTypeDef hspi3;
 #endif
 
 //---------------------------------------------------------------------------------------------------
@@ -49,6 +57,14 @@ void AppManager::initApp()
 
 #if APP_USE_INS
     ins.init(&IMU_SPI);
+#endif
+
+#if APP_USE_GIMBAL && TARGET_STM32H723
+    DAC8563::instance().init(&hspi3, DAC_SYNC_GPIO_Port, DAC_SYNC_Pin, 5.0f);
+    DAC8563::instance().setInternalRef(true);
+    DAC8563::instance().setVoltage(DAC8563::CHANNEL_A, 0.0f);
+    DAC8563::instance().setVoltage(DAC8563::CHANNEL_B, 0.0f);
+    schedule([]() { DAC8563::instance().task(); });
 #endif
 
     cmd.init();

@@ -36,6 +36,8 @@ extern "C" {
 
 /* Exported types ------------------------------------------------------------*/
 /* USER CODE BEGIN ET */
+  extern DMA_HandleTypeDef hdma_uart7_rx;
+  extern DMA_HandleTypeDef hdma_usart10_tx;
 
 extern DMA_HandleTypeDef hdma_usart10_rx;
 extern DMA_HandleTypeDef hdma_usart2_tx;
@@ -51,7 +53,7 @@ extern UART_HandleTypeDef huart2;
 extern UART_HandleTypeDef huart1;
 extern UART_HandleTypeDef huart9;
 extern UART_HandleTypeDef huart7;
-extern UART_HandleTypeDef huart5;
+// extern UART_HandleTypeDef huart5;
 extern DMA_HandleTypeDef hdma_tim2_ch1;
 extern TIM_HandleTypeDef htim13;
 extern TIM_HandleTypeDef htim12;
@@ -97,7 +99,6 @@ void MX_USART1_UART_Init(void);
 void MX_TIM1_Init(void);
 void MX_USART2_UART_Init(void);
 void MX_SPI2_Init(void);
-void MX_UART5_Init(void);
 void MX_UART7_Init(void);
 void MX_TIM2_Init(void);
 void MX_TIM12_Init(void);
@@ -130,6 +131,8 @@ void PeriphCommonClock_Config(void);
 #define ACC_INT_GPIO_Port GPIOE
 #define GYRO_INT_Pin GPIO_PIN_12
 #define GYRO_INT_GPIO_Port GPIOE
+#define DAC_SYNC_Pin GPIO_PIN_11
+#define DAC_SYNC_GPIO_Port GPIOC
 
 /* USER CODE BEGIN Private defines */
 

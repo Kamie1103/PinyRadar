@@ -36,7 +36,10 @@ endif()
 if(APP_USE_GIMBAL)
   file(GLOB_RECURSE GIMBAL_SOURCES CMAKE_CONFIGURE_DEPENDS
     "RobotModules/Gimbal/Actuators/${GIMBAL_TYPE}/*.cpp")
+  file(GLOB GIMBAL_COMMON_SOURCES CMAKE_CONFIGURE_DEPENDS
+    "RobotModules/Gimbal/Galvanometer/*.cpp")
   list(APPEND SOURCES ${GIMBAL_SOURCES})
+  list(APPEND SOURCES ${GIMBAL_COMMON_SOURCES})
 endif()
 
 # ui
