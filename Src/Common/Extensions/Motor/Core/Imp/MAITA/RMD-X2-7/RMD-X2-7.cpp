@@ -10,22 +10,7 @@ RMDX27::RMDX27(const char _name[16], InitConfig_s _config) : MTMotor(_name, _con
 {
     LOG::CHECK([this]() { return checkBaseConfig(); });
 
-    regInfo_.model.measureMax = 65535;
-    regInfo_.model.measureMin = 0;
-    regInfo_.model.reductionRatio = 1.f;
-    regInfo_.model.rxBaseId = 0x240;
-    regInfo_.model.txBaseId = 0x140;
-
-    this->status_ = Status_s(SPEED_MAX, //speedMax
-                             CURR_MAX,  // currMax
-                             TORQ_MAX,  // torqMax
-                             NP,        // np
-                             INTER_RR,  // interRr
-                             KN         // Kn
-    );
-
-    this->registerRecvCallback(regInfo_.model.rxBaseId + regInfo_.offsetId);
-    updateCtrlMode();
+    initModel(0, 65535, Status_s(SPEED_MAX, CURR_MAX, TORQ_MAX, NP, INTER_RR, KN));
 
     LOG::info(TAG, " %s: created, rxBaseId:0x%hx, txBaseId:0x%hx", regInfo_.name, regInfo_.model.rxBaseId,
               regInfo_.model.txBaseId);

@@ -38,33 +38,4 @@
       // }
     ]
   },
-  //OBKoro1.korofileheader
-  "fileheader.customMade": {
-    "FilePath": "only file name",
-    "Brief": "",
-    "Version": "",
-    "Author": "git config user.name",
-    // "Date": "Do not edit\r\n",
-    // "LastEditors": "git config user.name",
-    "LastEditTime": "Do not edit",
-    "custom_string_obkoro1_copyright": "Copyright ${now_year} by SCNU-PIONEER (c), All Rights Reserved."
-    // "custom_string_obkoro1_copyright": "Copyright (c) ${now_year} by 写死的公司名/用户名, All Rights Reserved. "
-  },
-  "fileheader.configObj": {
-    "specialOptions": {
-      "FilePath": "File",
-    },
-    "wideSame": true, // 设置为true开启
-    "wideNum": 13, // 字段长度 默认为13
-    "createHeader": true, // 默认关闭
-    "switch": {
-      "newlineAddAnnotation": true // 默认开启
-    },
-    "supportAutoLanguage": [
-      "c",
-      "cpp",
-      "h",
-      "hpp"
-    ]
-  }
 }

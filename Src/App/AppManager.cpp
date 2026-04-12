@@ -8,6 +8,12 @@
 #include "Dac8563.hpp"
 #endif
 
+#if APP_USE_GIMBAL
+#ifdef GIMBAL_TYPE
+#include GIMBAL_FILE
+#endif
+#endif
+
 #include "Cmd.hpp"
 #include "Test/TestModule.hpp"
 #include "Bsp.hpp"
@@ -35,6 +41,10 @@ Lazy<INS_SYS::INS> ins;
 //---------------------------------------------------------------------------------------------------
 
 Lazy<Cmd> cmd;
+
+#if APP_USE_GIMBAL
+Lazy<GIMBAL::GIMBAL_TYPE> gimbal;
+#endif
 
 //---------------------------------------------------------------------------------------------------
 
@@ -68,6 +78,11 @@ void AppManager::initApp()
 #endif
 
     cmd.init();
+
+#if APP_USE_GIMBAL
+    gimbal.init();
+    schedule([]() { gimbal->update(cmd.get().getMsgBus()); });
+#endif
 
 #if APP_USE_UI
     UI::APP::instance().init();
