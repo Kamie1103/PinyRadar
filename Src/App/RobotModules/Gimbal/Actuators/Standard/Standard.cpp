@@ -5,11 +5,8 @@
 #include "FreeRTOS.h"
 #include "queue.h"
 
-#include "RMD-X2-7.hpp"
 #include "RMD-X4-36.hpp"
-
 #include "Bsp_can.hpp"
-#include "StmLog.hpp"
 
 #include "./State/State.hpp"
 
@@ -19,11 +16,13 @@ using namespace PINYMOTOR::MTMOTOR;
 
 Standard::Standard()
 {
+    Power_OUT1_ON();
+    Power_OUT2_ON();
     InitConfig_s pitchConfig = {
         .pComHandle = reinterpret_cast<uint32_t *>(&HCAN1),
         .comType = ComType_e::CAN,
         .workMode = WorkMode_e::PDESVDES,
-        .offsetId = 1,
+        .offsetId = 0x001,
         .txFreq = PITCH_MOTOR_FREQ,
         .posPID = nullptr,
         .velPID = nullptr,
@@ -32,57 +31,62 @@ Standard::Standard()
     motors_.pitch = new RMDX436("Pitch", pitchConfig);
 
     InitConfig_s yawConfig = {
-        .pComHandle = reinterpret_cast<uint32_t *>(&HCAN1),
+        .pComHandle = reinterpret_cast<uint32_t *>(&HCAN2),
         .comType = ComType_e::CAN,
         .workMode = WorkMode_e::PDESVDES,
-        .offsetId = 2,
+        .offsetId = 0x002,
         .txFreq = YAW_MOTOR_FREQ,
         .posPID = nullptr,
         .velPID = nullptr,
         .isReverse = YAW_REVERSE,
     };
-    motors_.yaw = new RMDX27("Yaw", yawConfig);
-
-    setZeroPoints(PITCH_LAUNCH_ANG, YAW_LAUNCH_ANG);
-    setLimits(PITCH_LIMIT_MIN_RAD, PITCH_LIMIT_MAX_RAD, YAW_LIMIT_MIN_RAD,
-              YAW_LIMIT_MAX_RAD);
+    motors_.yaw = new RMDX436("Yaw", yawConfig);
 
     msg.state = FSMState_e::STOP;
     msg.roll = 0.0f;
     msg.pitch = 0.0f;
     msg.yaw = 0.0f;
 
+    this->stateFactory_.addState(FSMState_e::AUTO, std::make_unique<AutoState>(this));
     this->stateFactory_.addState(FSMState_e::STOP, std::make_unique<StopState>(this));
     this->stateFactory_.addState(FSMState_e::RUN, std::make_unique<RunState>(this));
     this->stateFactory_.init(this->stateFactory_.getNextState(FSMState_e::STOP));
 }
 
-void Standard::setZeroPoints(float _pitchZeroRad, float _yawZeroRad)
+void Standard::clampTargets()
 {
-    if (motors_.pitch != nullptr) {
-        motors_.pitch->setZeroAng(_pitchZeroRad);
-        LOG::info("Gimbal", "Pitch zero set to %f rad", motors_.pitch->data().zeroAng);
-    }
-
-    if (motors_.yaw != nullptr) {
-        motors_.yaw->setZeroAng(_yawZeroRad);
-        LOG::info("Gimbal", "Yaw zero set to %f rad", motors_.yaw->data().zeroAng);
-    }
+    targetPitchRad_ = std::clamp(targetPitchRad_, PITCH_LIMIT_MIN_RAD, PITCH_LIMIT_MAX_RAD);
+    targetYawRad_ = std::clamp(targetYawRad_, YAW_LIMIT_MIN_RAD, YAW_LIMIT_MAX_RAD);
 }
 
-void Standard::setLimits(float _pitchMinRad, float _pitchMaxRad,
-                         float _yawMinRad, float _yawMaxRad)
+void Standard::ctrlPitch(float _targetPitchRad)
 {
-    const auto [pitchMin, pitchMax] = std::minmax(_pitchMinRad, _pitchMaxRad);
-    const auto [yawMin, yawMax] = std::minmax(_yawMinRad, _yawMaxRad);
+    if (motors_.pitch == nullptr) {
+        return;
+    }
 
-    pitchLimitMinRad_ = pitchMin;
-    pitchLimitMaxRad_ = pitchMax;
-    yawLimitMinRad_ = yawMin;
-    yawLimitMaxRad_ = yawMax;
+    motors_.pitch->cmdPosVel(_targetPitchRad, CTRL_MAX_SPEED_RADPS,
+                             PITCH_LIMIT_MIN_RAD, PITCH_LIMIT_MAX_RAD);
+}
 
-    targetPitchRad_ = std::clamp(targetPitchRad_, pitchLimitMinRad_, pitchLimitMaxRad_);
-    targetYawRad_ = std::clamp(targetYawRad_, yawLimitMinRad_, yawLimitMaxRad_);
+void Standard::ctrlYaw(float _targetYawRad)
+{
+    if (motors_.yaw == nullptr) {
+        return;
+    }
+
+    motors_.yaw->cmdPosVel(_targetYawRad, CTRL_MAX_SPEED_RADPS,
+                           YAW_LIMIT_MIN_RAD, YAW_LIMIT_MAX_RAD);
+}
+
+void Standard::updateVisionFeedback()
+{
+    if (motors_.yaw != nullptr) {
+        vision.setData().yaw = motors_.yaw->pos();
+    }
+    if (motors_.pitch != nullptr) {
+        vision.setData().pitch = motors_.pitch->pos();
+    }
 }
 
 void Standard::stop()
@@ -95,9 +99,6 @@ void Standard::stop()
         motors_.yaw->cmd(PINYMOTOR::MotorCmdType_e::OFF);
         motors_.yaw->motorOff();
     }
-
-    pitchPosPid_.reset();
-    yawPosPid_.reset();
 }
 
 void Standard::enter()
@@ -109,41 +110,48 @@ void Standard::enter()
         motors_.yaw->cmd(PINYMOTOR::MotorCmdType_e::ON);
     }
 
-    pitchPosPid_.reset();
-    yawPosPid_.reset();
-
     if (motors_.pitch != nullptr) {
-        targetPitchRad_ = std::clamp(motors_.pitch->pos(), pitchLimitMinRad_, pitchLimitMaxRad_);
+        targetPitchRad_ = motors_.pitch->pos();
     }
     if (motors_.yaw != nullptr) {
-        targetYawRad_ = std::clamp(motors_.yaw->pos(), yawLimitMinRad_, yawLimitMaxRad_);
+        targetYawRad_ = motors_.yaw->pos();
     }
+    clampTargets();
 
     lastControlTick_ = xTaskGetTickCount();
 }
 
-void Standard::runControl()
+void Standard::runPositionControl()
 {
     if (motors_.pitch == nullptr || motors_.yaw == nullptr) {
         return;
     }
 
     const uint32_t now = xTaskGetTickCount();
-    if ((now - lastControlTick_) >= pdMS_TO_TICKS(2)) {
-        const float targetPitchRad = std::clamp(targetPitchRad_, pitchLimitMinRad_, pitchLimitMaxRad_);
-        const float targetYawRad = std::clamp(targetYawRad_, yawLimitMinRad_, yawLimitMaxRad_);
-
-        const float pitchNowRad = motors_.pitch->pos();
-        const float yawNowRad = motors_.yaw->pos();
-
-        const float pitchSpeedCmdRadps = pitchPosPid_.calc(targetPitchRad, pitchNowRad);
-        const float yawSpeedCmdRadps = yawPosPid_.calc(targetYawRad, yawNowRad);
-
-        motors_.pitch->cmdVel(pitchSpeedCmdRadps);
-        motors_.yaw->cmdVel(yawSpeedCmdRadps);
-
-        lastControlTick_ = now;
+    if ((now - lastControlTick_) < pdMS_TO_TICKS(2)) {
+        return;
     }
+
+    if (msg.state == FSMState_e::AUTO &&
+        vision.pcState == Vision::PCState_e::ONLINE && vision.freq() > 1.0f) {
+        const auto &pcCtrl = vision.data();
+        if (pcCtrl.detect != 0U) {
+            const float yawBase = motors_.yaw->pos();
+            const float pitchBase = motors_.pitch->pos();
+            targetYawRad_ = yawBase + (TRACK_X_GAIN * pcCtrl.x) +
+                            (TRACK_VX_GAIN * pcCtrl.vx * TRACK_LEAD_TIME_S);
+            targetPitchRad_ = pitchBase + (TRACK_Y_GAIN * pcCtrl.y) +
+                              (TRACK_VY_GAIN * pcCtrl.vy * TRACK_LEAD_TIME_S);
+        } else {
+            targetPitchRad_ = motors_.pitch->pos();
+            targetYawRad_ = motors_.yaw->pos();
+        }
+    }
+
+    clampTargets();
+    ctrlPitch(targetPitchRad_);
+    ctrlYaw(targetYawRad_);
+    lastControlTick_ = now;
 }
 
 void Standard::update(void *_param)
@@ -152,49 +160,18 @@ void Standard::update(void *_param)
         MsgBus_s *msgBus = static_cast<MsgBus_s *>(_param);
         GimbalMsg_s latestMsg = msg;
         bool hasNewMsg = false;
-
         while (xQueueReceive(msgBus->gimbalQueue, &latestMsg, 0) == pdTRUE) {
             hasNewMsg = true;
         }
-
         if (hasNewMsg) {
             msg = latestMsg;
-            targetPitchRad_ = std::clamp(msg.pitch, pitchLimitMinRad_, pitchLimitMaxRad_);
-            targetYawRad_ = std::clamp(msg.yaw, yawLimitMinRad_, yawLimitMaxRad_);
+            targetPitchRad_ = msg.pitch;
+            targetYawRad_ = msg.yaw;
         }
     }
 
-    if (vision.pcState == Vision::PCState_e::ONLINE && vision.freq() > 1.0f) {
-        const auto &pcCtrl = vision.data();
-
-        if (pcCtrl.detect != 0U) {
-            const float yawBase = motors_.yaw != nullptr ? motors_.yaw->pos() : targetYawRad_;
-            const float pitchBase = motors_.pitch != nullptr ? motors_.pitch->pos() : targetPitchRad_;
-
-            targetYawRad_ = std::clamp(
-                    yawBase + (TRACK_X_GAIN * pcCtrl.x) + (TRACK_VX_GAIN * pcCtrl.vx * TRACK_LEAD_TIME_S),
-                    yawLimitMinRad_, yawLimitMaxRad_);
-            targetPitchRad_ = std::clamp(
-                    pitchBase + (TRACK_Y_GAIN * pcCtrl.y) + (TRACK_VY_GAIN * pcCtrl.vy * TRACK_LEAD_TIME_S),
-                    pitchLimitMinRad_, pitchLimitMaxRad_);
-            msg.state = FSMState_e::RUN;
-        } else {
-            if (motors_.pitch != nullptr) {
-                targetPitchRad_ = std::clamp(motors_.pitch->pos(), pitchLimitMinRad_, pitchLimitMaxRad_);
-            }
-            if (motors_.yaw != nullptr) {
-                targetYawRad_ = std::clamp(motors_.yaw->pos(), yawLimitMinRad_, yawLimitMaxRad_);
-            }
-            msg.state = FSMState_e::RUN;
-        }
-    }
-
-    if (motors_.yaw != nullptr) {
-        vision.setData().yaw = motors_.yaw->pos();
-    }
-    if (motors_.pitch != nullptr) {
-        vision.setData().pitch = motors_.pitch->pos();
-    }
+    clampTargets();
+    updateVisionFeedback();
 
     this->stateFactory_.update();
 }

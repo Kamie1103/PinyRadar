@@ -7,7 +7,7 @@
       "dependsOn": [
         "cmake"
       ],
-      "command": "ninja -C 'build' ",
+      "command": "ninja -C 'build' -j1",
       "args": [],
       "options": {
         "cwd": "${workspaceFolder}"
@@ -24,7 +24,7 @@
     {
       "label": "jlinkserver",
       "type": "shell",
-      "command": "JLinkGDBServer -singlerun  -if swd -port 50000 -swoport 50001 -telnetport 50002 -device stm32f407ig -rtttelnetport 19021",
+      "command": "JLinkGDBServer -singlerun  -if swd -port 50000 -swoport 50001 -telnetport 50002 -device stm32h723VG -rtttelnetport 19021",
       "dependsOn": [
         "build"
       ],

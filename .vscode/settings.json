@@ -19,7 +19,7 @@
         "name": "$(tools)",
         "color": "none",
         "singleInstance": true,
-        "command": "cmake -B 'build' -G 'Ninja' && ninja -C 'build' ",
+        "command": "cmake -B 'build' -G 'Ninja' && ninja -C 'build' -j1",
         "tooltip": "Build project"
       },
       {

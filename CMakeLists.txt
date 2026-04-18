@@ -16,6 +16,17 @@ project(${CMAKE_PROJECT_NAME} VERSION ${PROJECT_VERSION})
 
 enable_language(C CXX ASM)
 
+# Prevent GCC cc1plus OOM on Windows by capping Ninja parallel compile jobs.
+set(PINY_MAX_COMPILE_JOBS "1" CACHE STRING "Max concurrent compile jobs for Ninja builds")
+set(PINY_MAX_LINK_JOBS "1" CACHE STRING "Max concurrent link jobs for Ninja builds")
+if(CMAKE_GENERATOR MATCHES "Ninja")
+  set_property(GLOBAL PROPERTY JOB_POOLS
+                               compile_pool=${PINY_MAX_COMPILE_JOBS}
+                               link_pool=${PINY_MAX_LINK_JOBS})
+  set(CMAKE_JOB_POOL_COMPILE compile_pool)
+  set(CMAKE_JOB_POOL_LINK link_pool)
+endif()
+
 include("tools/cmake/FindLib/FindLib.cmake")
 
 add_compile_options($<$<C_COMPILER_ID:GNU>:-fdiagnostics-color=always>)

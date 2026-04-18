@@ -1,9 +1,10 @@
 #pragma once
 
+#include <cstdint>
+
 #include "Gimbal.hpp"
 
 #include "IMotor.hpp"
-#include "PidBasic.hpp"
 
 #include "Vision.hpp"
 
@@ -43,23 +44,27 @@ public:
 
     void stop();
     void enter();
-    void runControl();
     void update(void *_param);
-
-    void setZeroPoints(float _pitchZeroRad, float _yawZeroRad);
-    void setLimits(float _pitchMinRad, float _pitchMaxRad,
-                   float _yawMinRad, float _yawMaxRad);
+    void runPositionControl();
 
 private:
+    // Position-control path (0xA4 absolute position command).
+    void clampTargets();
+    void ctrlPitch(float _targetPitchRad);
+    void ctrlYaw(float _targetYawRad);
+
+    // Feedback path (plant -> vision tx)
+    void updateVisionFeedback();
+
     Motors_s motors_;
 
     static constexpr float CTRL_DT_S = 0.002f;
-    static constexpr float CTRL_MAX_SPEED_RADPS = 0.8726646259f;
+    static constexpr float CTRL_MAX_SPEED_RADPS = 12.0f;
 
-    static constexpr float PITCH_LIMIT_MIN_RAD = -0.5235987756f;
-    static constexpr float PITCH_LIMIT_MAX_RAD = 0.5235987756f;
-    static constexpr float YAW_LIMIT_MIN_RAD = -3.1415926536f;
-    static constexpr float YAW_LIMIT_MAX_RAD = 3.1415926536f;
+    static constexpr float PITCH_LIMIT_MIN_RAD = -3.14f;
+    static constexpr float PITCH_LIMIT_MAX_RAD = 3.14f;
+    static constexpr float YAW_LIMIT_MIN_RAD = -3.14f;
+    static constexpr float YAW_LIMIT_MAX_RAD = 3.14f;
 
     static constexpr float TRACK_LEAD_TIME_S = 0.02f;
     static constexpr float TRACK_X_GAIN = 1.0f;
@@ -67,21 +72,6 @@ private:
     static constexpr float TRACK_VX_GAIN = 1.0f;
     static constexpr float TRACK_VY_GAIN = 1.0f;
 
-    static constexpr float PITCH_PID_KP = 4.0f;
-    static constexpr float PITCH_PID_KI = 0.0f;
-    static constexpr float PITCH_PID_KD = 0.0f;
-    static constexpr float YAW_PID_KP = 4.0f;
-    static constexpr float YAW_PID_KI = 0.0f;
-    static constexpr float YAW_PID_KD = 0.0f;
-
-    PositionalPid pitchPosPid_{ PITCH_PID_KP, PITCH_PID_KI, PITCH_PID_KD, CTRL_DT_S, 0.0f, CTRL_MAX_SPEED_RADPS,
-                                0.0f };
-    PositionalPid yawPosPid_{ YAW_PID_KP, YAW_PID_KI, YAW_PID_KD, CTRL_DT_S, 0.0f, CTRL_MAX_SPEED_RADPS, 0.0f };
-
-    float pitchLimitMinRad_ = PITCH_LIMIT_MIN_RAD;
-    float pitchLimitMaxRad_ = PITCH_LIMIT_MAX_RAD;
-    float yawLimitMinRad_ = YAW_LIMIT_MIN_RAD;
-    float yawLimitMaxRad_ = YAW_LIMIT_MAX_RAD;
 
     float targetPitchRad_ = 0.0f;
     float targetYawRad_ = 0.0f;

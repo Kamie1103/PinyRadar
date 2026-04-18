@@ -101,7 +101,7 @@ void AppManager::initApp()
 #if APP_USE_COMM
     schedule([]() { CommManager::instance().txTask(); });
 #endif
-
+    Power_5V_ON();
     // Generate threads at the end
     this->createApp();
 }
