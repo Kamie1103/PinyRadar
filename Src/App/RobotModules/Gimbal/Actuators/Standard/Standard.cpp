@@ -43,9 +43,6 @@ Standard::Standard()
     motors_.yaw = new RMDX436("Yaw", yawConfig);
 
     msg.state = FSMState_e::STOP;
-    msg.roll = 0.0f;
-    msg.pitch = 0.0f;
-    msg.yaw = 0.0f;
 
     this->stateFactory_.addState(FSMState_e::AUTO, std::make_unique<AutoState>(this));
     this->stateFactory_.addState(FSMState_e::STOP, std::make_unique<StopState>(this));
@@ -57,6 +54,53 @@ void Standard::clampTargets()
 {
     targetPitchRad_ = std::clamp(targetPitchRad_, PITCH_LIMIT_MIN_RAD, PITCH_LIMIT_MAX_RAD);
     targetYawRad_ = std::clamp(targetYawRad_, YAW_LIMIT_MIN_RAD, YAW_LIMIT_MAX_RAD);
+}
+
+FSMState_e Standard::controlState() const { return controlStateCmd_; }
+
+void Standard::pullControlState(void *_param)
+{
+    if (_param == nullptr) {
+        msg.state = controlStateCmd_;
+        return;
+    }
+
+    auto *msgBus = static_cast<MsgBus_s *>(_param);
+    GimbalMsg_s latestMsg{};
+    bool hasNewMsg = false;
+    while (xQueueReceive(msgBus->gimbalQueue, &latestMsg, 0) == pdTRUE) {
+        hasNewMsg = true;
+    }
+
+    if (hasNewMsg) {
+        controlStateCmd_ = latestMsg.state;
+    }
+    msg.state = controlStateCmd_;
+}
+
+bool Standard::hasVisionLock() const
+{
+    return vision.pcState == Vision::PCState_e::ONLINE &&
+           vision.freq() > 1.0f;
+        //    && vision.data().detect != 0U;
+}
+
+void Standard::resolveVisionTargets()
+{
+    if (hasVisionLock()) {
+        const auto &pcCtrl = vision.data();
+        const float yawBase = motors_.yaw->pos();
+        const float pitchBase = motors_.pitch->pos();
+        targetYawRad_ = yawBase + (TRACK_X_GAIN * pcCtrl.x) +
+                        (TRACK_VX_GAIN * pcCtrl.vx * TRACK_LEAD_TIME_S);
+        targetPitchRad_ = pitchBase + (TRACK_Y_GAIN * pcCtrl.y) +
+                          (TRACK_VY_GAIN * pcCtrl.vy * TRACK_LEAD_TIME_S);
+        controlStateCmd_ = FSMState_e::AUTO;
+        return;
+    }
+
+    targetPitchRad_ = motors_.pitch->pos();
+    targetYawRad_ = motors_.yaw->pos();
 }
 
 void Standard::ctrlPitch(float _targetPitchRad)
@@ -81,11 +125,12 @@ void Standard::ctrlYaw(float _targetYawRad)
 
 void Standard::updateVisionFeedback()
 {
+    auto &txData = vision.setData();
     if (motors_.yaw != nullptr) {
-        vision.setData().yaw = motors_.yaw->pos();
+        txData.yaw = motors_.yaw->pos();
     }
     if (motors_.pitch != nullptr) {
-        vision.setData().pitch = motors_.pitch->pos();
+        txData.pitch = motors_.pitch->pos();
     }
 }
 
@@ -132,21 +177,7 @@ void Standard::runPositionControl()
         return;
     }
 
-    if (msg.state == FSMState_e::AUTO &&
-        vision.pcState == Vision::PCState_e::ONLINE && vision.freq() > 1.0f) {
-        const auto &pcCtrl = vision.data();
-        if (pcCtrl.detect != 0U) {
-            const float yawBase = motors_.yaw->pos();
-            const float pitchBase = motors_.pitch->pos();
-            targetYawRad_ = yawBase + (TRACK_X_GAIN * pcCtrl.x) +
-                            (TRACK_VX_GAIN * pcCtrl.vx * TRACK_LEAD_TIME_S);
-            targetPitchRad_ = pitchBase + (TRACK_Y_GAIN * pcCtrl.y) +
-                              (TRACK_VY_GAIN * pcCtrl.vy * TRACK_LEAD_TIME_S);
-        } else {
-            targetPitchRad_ = motors_.pitch->pos();
-            targetYawRad_ = motors_.yaw->pos();
-        }
-    }
+    resolveVisionTargets();
 
     clampTargets();
     ctrlPitch(targetPitchRad_);
@@ -154,25 +185,11 @@ void Standard::runPositionControl()
     lastControlTick_ = now;
 }
 
+
 void Standard::update(void *_param)
 {
-    if (_param != nullptr) {
-        MsgBus_s *msgBus = static_cast<MsgBus_s *>(_param);
-        GimbalMsg_s latestMsg = msg;
-        bool hasNewMsg = false;
-        while (xQueueReceive(msgBus->gimbalQueue, &latestMsg, 0) == pdTRUE) {
-            hasNewMsg = true;
-        }
-        if (hasNewMsg) {
-            msg = latestMsg;
-            targetPitchRad_ = msg.pitch;
-            targetYawRad_ = msg.yaw;
-        }
-    }
-
-    clampTargets();
+    pullControlState(_param);
     updateVisionFeedback();
-
     this->stateFactory_.update();
 }
 

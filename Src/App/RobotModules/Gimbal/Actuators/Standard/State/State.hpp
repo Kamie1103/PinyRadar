@@ -17,9 +17,9 @@ public:
 
     FSMState_e checkChange() final
     {
-        if (gimbal_->msg.state == FSMState_e::RUN)
+        if (gimbal_->controlState() == FSMState_e::RUN)
             return FSMState_e::RUN;
-        if (gimbal_->msg.state == FSMState_e::AUTO)
+        if (gimbal_->controlState() == FSMState_e::AUTO)
             return FSMState_e::AUTO;
         return FSMState_e::STOP;
     }
@@ -40,9 +40,9 @@ public:
 
     FSMState_e checkChange() final
     {
-        if (gimbal_->msg.state == FSMState_e::STOP)
+        if (gimbal_->controlState() == FSMState_e::STOP)
             return FSMState_e::STOP;
-        if (gimbal_->msg.state == FSMState_e::AUTO)
+        if (gimbal_->controlState() == FSMState_e::AUTO)
             return FSMState_e::AUTO;
         return FSMState_e::RUN;
     }
@@ -63,9 +63,9 @@ public:
 
     FSMState_e checkChange() final
     {
-        if (gimbal_->msg.state == FSMState_e::STOP)
+        if (gimbal_->controlState() == FSMState_e::STOP)
             return FSMState_e::STOP;
-        if (gimbal_->msg.state == FSMState_e::RUN)
+        if (gimbal_->controlState() == FSMState_e::RUN)
             return FSMState_e::RUN;
         return FSMState_e::AUTO;
     }

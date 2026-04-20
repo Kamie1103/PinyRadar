@@ -20,6 +20,7 @@ class Standard : public Gimbal {
         PINYMOTOR::MTMOTOR::MTMotor *yaw = nullptr;
     };
 
+
 public:
     static constexpr float PITCH_LAUNCH_ANG = 2.08033204f;
     static constexpr float YAW_LAUNCH_ANG = 4.44295073f;
@@ -46,10 +47,14 @@ public:
     void enter();
     void update(void *_param);
     void runPositionControl();
+    FSMState_e controlState() const;
 
 private:
     // Position-control path (0xA4 absolute position command).
     void clampTargets();
+    void pullControlState(void *_param);
+    bool hasVisionLock() const;
+    void resolveVisionTargets();
     void ctrlPitch(float _targetPitchRad);
     void ctrlYaw(float _targetYawRad);
 
@@ -72,9 +77,9 @@ private:
     static constexpr float TRACK_VX_GAIN = 1.0f;
     static constexpr float TRACK_VY_GAIN = 1.0f;
 
-
     float targetPitchRad_ = 0.0f;
     float targetYawRad_ = 0.0f;
+    FSMState_e controlStateCmd_ = FSMState_e::STOP;
 
     uint32_t lastControlTick_ = 0;
 };

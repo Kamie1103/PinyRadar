@@ -56,6 +56,11 @@ Lazy<GIMBAL::GIMBAL_TYPE> gimbal;
 
 void AppManager::initApp()
 {
+#if APP_USE_GIMBAL && TARGET_STM32H723
+    // Ensure DAC power rail is enabled before sending any SPI configuration/data.
+    Power_5V_ON();
+#endif
+
 #if EXTENSION_BUZZER
     BUZZER::buzz.init(&BEEP_TIMER, BEEP_TIM_CHANNEL, BEEP_APB_FREQ);
     BUZZER::buzz->playNote(BUZZER::PinyCore);
@@ -70,7 +75,7 @@ void AppManager::initApp()
 #endif
 
 #if APP_USE_GIMBAL && TARGET_STM32H723
-    DAC8563::instance().init(&hspi3, DAC_SYNC_GPIO_Port, DAC_SYNC_Pin, 5.0f);
+    DAC8563::instance().init(&hspi3, DAC_SYNC_GPIO_Port, DAC_SYNC_Pin, 10.0f);
     DAC8563::instance().setInternalRef(true);
     DAC8563::instance().setVoltage(DAC8563::CHANNEL_A, 0.0f);
     DAC8563::instance().setVoltage(DAC8563::CHANNEL_B, 0.0f);
@@ -81,7 +86,7 @@ void AppManager::initApp()
 
 #if APP_USE_GIMBAL
     gimbal.init();
-    schedule([]() { gimbal->update(cmd.get().getMsgBus()); });
+    schedule([]() { gimbal->update(cmd->getMsgBus()); });
 #endif
 
 #if APP_USE_UI
@@ -101,7 +106,6 @@ void AppManager::initApp()
 #if APP_USE_COMM
     schedule([]() { CommManager::instance().txTask(); });
 #endif
-    Power_5V_ON();
     // Generate threads at the end
     this->createApp();
 }
