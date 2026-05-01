@@ -11,6 +11,53 @@
 using namespace PINYMOTOR;
 using namespace MTMOTOR;
 
+namespace {
+
+constexpr PIDIndex_e PID_DEBUG_INDICES[] = {
+    PIDIndex_e::CURRENT_KP,
+    PIDIndex_e::CURRENT_KI,
+    PIDIndex_e::SPEED_KP,
+    PIDIndex_e::SPEED_KI,
+    PIDIndex_e::POSITION_KP,
+    PIDIndex_e::POSITION_KI,
+    PIDIndex_e::POSITION_KD,
+};
+
+void setPidDebugSnapshotValue(MTMotor::PidDebugSnapshot_s &_snapshot, size_t _slot,
+                              float _value)
+{
+    switch (_slot) {
+    case 0:
+        _snapshot.currentKp = _value;
+        break;
+    case 1:
+        _snapshot.currentKi = _value;
+        break;
+    case 2:
+        _snapshot.speedKp = _value;
+        break;
+    case 3:
+        _snapshot.speedKi = _value;
+        break;
+    case 4:
+        _snapshot.positionKp = _value;
+        break;
+    case 5:
+        _snapshot.positionKi = _value;
+        break;
+    case 6:
+        _snapshot.positionKd = _value;
+        break;
+    default:
+        return;
+    }
+
+    _snapshot.validMask =
+            static_cast<uint8_t>(_snapshot.validMask | static_cast<uint8_t>(1U << _slot));
+}
+
+} // namespace
+
 MTMotor::MTMotor(const char _name[16], InitConfig_s _config)
         : IMotor(_name, _config), rxStream_(xMessageBufferCreate(64))
 {
@@ -356,6 +403,8 @@ void MTMotor::torqueCtrl(std::array<uint8_t, 8> &_txBuf,
 
 MotorTypeDef_e MTMotor::update()
 {
+    handlePidDebugReadRequest();
+
     uint8_t rxData[8];
     while (xMessageBufferReceive(rxStream_, rxData, 8, 0) == 8) {
         AUX_.recvCnt++;
@@ -496,6 +545,56 @@ float MTMotor::pid(PIDIndex_e _index) const
 {
     const auto idx = static_cast<size_t>(_index);
     return idx < pids_.size() ? pids_[idx] : 0.0f;
+}
+
+bool MTMotor::requestPidDebugRead()
+{
+    taskENTER_CRITICAL();
+    if (pidDebugReadRequested_ || pidDebugSnapshot_.busy) {
+        taskEXIT_CRITICAL();
+        return false;
+    }
+
+    pidDebugReadRequested_ = true;
+    pidDebugSnapshot_ = {};
+    pidDebugSnapshot_.busy = true;
+    pidDebugSnapshot_.timestamp = xTaskGetTickCount();
+    taskEXIT_CRITICAL();
+    return true;
+}
+
+const MTMotor::PidDebugSnapshot_s &MTMotor::pidDebugSnapshot() const
+{
+    return pidDebugSnapshot_;
+}
+
+void MTMotor::handlePidDebugReadRequest()
+{
+    if (!pidDebugReadRequested_) {
+        return;
+    }
+
+    pidDebugReadRequested_ = false;
+    PidDebugSnapshot_s snapshot{};
+    snapshot.busy = true;
+
+    for (size_t i = 0; i < (sizeof(PID_DEBUG_INDICES) / sizeof(PID_DEBUG_INDICES[0])); ++i) {
+        const PIDIndex_e index = PID_DEBUG_INDICES[i];
+        if (!readPID(index)) {
+            snapshot.failed = true;
+            snapshot.failIndex = static_cast<uint8_t>(index);
+            break;
+        }
+        setPidDebugSnapshotValue(snapshot, i, pid(index));
+    }
+
+    snapshot.busy = false;
+    snapshot.done = true;
+    snapshot.timestamp = xTaskGetTickCount();
+
+    taskENTER_CRITICAL();
+    pidDebugSnapshot_ = snapshot;
+    taskEXIT_CRITICAL();
 }
 
 bool MTMotor::readMultiTurnPosition(int32_t &_position)

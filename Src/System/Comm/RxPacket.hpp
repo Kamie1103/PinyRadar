@@ -37,6 +37,7 @@ public:
         if (xQueueReceive(this->queue_, &this->rxBuf_, 0) == pdTRUE) {
             PacketType::decompress(this->rxBuf_, data_);
             rxFreq_ = Dwt::instance().getFreq(&recvCnt_);
+            lastRecvTick_ = xTaskGetTickCount();
             return true;
         } else
             return false;
@@ -63,6 +64,14 @@ public:
 
     float freq() const { return rxFreq_; }
 
+    uint32_t lastReceiveTick() const { return lastRecvTick_; }
+
+    bool onlineWithin(uint32_t _timeoutMs) const
+    {
+        return lastRecvTick_ != 0U &&
+               (xTaskGetTickCount() - lastRecvTick_) <= pdMS_TO_TICKS(_timeoutMs);
+    }
+
 protected:
     QueueHandle_t queue_;
 
@@ -73,6 +82,7 @@ protected:
 private:
     uint32_t recvCnt_ = 0;
     float rxFreq_ = 0.f;
+    uint32_t lastRecvTick_ = 0U;
 };
 
 } // namespace COMM

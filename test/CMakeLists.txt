@@ -22,5 +22,6 @@ set(FETCHCONTENT_UPDATES_DISCONNECTED ON)
 add_executable(pinyTest)
 
 add_subdirectory(utils)
+add_subdirectory(gimbal)
 
 target_link_libraries(pinyTest PRIVATE Catch2::Catch2WithMain)

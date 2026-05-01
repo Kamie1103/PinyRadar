@@ -33,7 +33,8 @@ public:
      */
     void send()
     {
-        Data txBuf = PacketType::compress(this->data_);
+        Data txBuf;
+        PacketType::compress(this->data_, txBuf);
         this->transmit(txBuf.bytes, PacketType::LEN);
     }
 

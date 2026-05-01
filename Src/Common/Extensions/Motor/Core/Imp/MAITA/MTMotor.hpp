@@ -41,6 +41,22 @@ public:
         uint16_t encoderOffset = 0;
     };
 
+    struct PidDebugSnapshot_s {
+        float currentKp = 0.0f;
+        float currentKi = 0.0f;
+        float speedKp = 0.0f;
+        float speedKi = 0.0f;
+        float positionKp = 0.0f;
+        float positionKi = 0.0f;
+        float positionKd = 0.0f;
+        uint8_t validMask = 0;
+        bool busy = false;
+        bool done = false;
+        bool failed = false;
+        uint8_t failIndex = 0;
+        uint32_t timestamp = 0;
+    };
+
     MTMotor(const char _name[16], InitConfig_s _config);
     ~MTMotor() override;
     MotorTypeDef_e update() final;
@@ -65,6 +81,8 @@ public:
     bool writePIDToRam(PIDIndex_e _index, float _value);
     bool writePIDToRom(PIDIndex_e _index, float _value);
     float pid(PIDIndex_e _index) const;
+    bool requestPidDebugRead();
+    const PidDebugSnapshot_s &pidDebugSnapshot() const;
 
     bool readMultiTurnPosition(int32_t &_position);
     bool requestMultiTurnPosition();
@@ -101,6 +119,7 @@ private:
     bool parse(const uint8_t *_rxBuf);
     void parseStatus2(const uint8_t *_rxBuf);
     void updateKinematicState(float _speedDps, float _angleDeg);
+    void handlePidDebugReadRequest();
 
 
     void disable(std::array<uint8_t, 8> &_txBuf);
@@ -115,6 +134,8 @@ private:
     uint16_t ctrlId_ = 0XFFFF;
 
     std::array<float, 10> pids_{};
+    volatile bool pidDebugReadRequested_ = false;
+    PidDebugSnapshot_s pidDebugSnapshot_{};
     MotorStatus_s motorStatus_{};
     uint8_t runMode_ = 0;
 

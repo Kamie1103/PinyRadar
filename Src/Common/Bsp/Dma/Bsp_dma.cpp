@@ -4,24 +4,13 @@
 
 void *Dma::ram_alloc(size_t _size)
 {
-    constexpr size_t alignment = 4;
-    _size = (_size + alignment - 1) & ~(alignment - 1); // 统一处理对齐
-
 #ifdef SOC_DMA_RAM
-    void *ptr = aligned_alloc(4, _size); // 分配对齐内存
-    return ptr;
+    return ram_alloc(_size, DmaRam_e::RAM);
 #endif
 #ifdef SOC_DMA_SRAM
-    uint8_t *_ramDmaStart = (uint8_t *)SOC_DMA_SRAM;
-    uint8_t *_ramDmaEnd = (uint8_t *)SOC_DMA_SRAM_END;
-    static uint8_t *dma_heap_ptr = (uint8_t *)_ramDmaStart;
-    uint8_t *ptr = NULL;
-    if ((_ramDmaStart + _size) <= (uint8_t *)_ramDmaEnd) {
-        ptr = dma_heap_ptr;
-        dma_heap_ptr += _size;
-    }
-    return ptr;
+    return ram_alloc(_size, DmaRam_e::SRAM);
 #endif
+    return nullptr;
 }
 
 void *Dma::ram_alloc(size_t _size, DmaRam_e _ram)
@@ -43,7 +32,7 @@ void *Dma::ram_alloc(size_t _size, DmaRam_e _ram)
         uint8_t *_ramDmaEnd = (uint8_t *)SOC_DMA_SRAM_END;
         static uint8_t *dma_heap_ptr = (uint8_t *)_ramDmaStart;
         uint8_t *ptr = NULL;
-        if ((_ramDmaStart + _size) <= (uint8_t *)_ramDmaEnd) {
+        if ((dma_heap_ptr + _size) <= (uint8_t *)_ramDmaEnd) {
             ptr = dma_heap_ptr;
             dma_heap_ptr += _size;
         }
@@ -57,7 +46,7 @@ void *Dma::ram_alloc(size_t _size, DmaRam_e _ram)
         uint8_t *_ramD2DmaEnd = (uint8_t *)SOC_DMA_SRAM_D2_END;
         static uint8_t *_dmaD2HeapPtr = (uint8_t *)_ramD2DmaStart;
         uint8_t *D2ptr = NULL;
-        if ((_ramD2DmaStart + _size) <= (uint8_t *)_ramD2DmaEnd) {
+        if ((_dmaD2HeapPtr + _size) <= (uint8_t *)_ramD2DmaEnd) {
             D2ptr = _dmaD2HeapPtr;
             _dmaD2HeapPtr += _size;
         }

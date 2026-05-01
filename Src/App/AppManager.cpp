@@ -6,6 +6,7 @@
 
 #if APP_USE_GIMBAL && TARGET_STM32H723
 #include "Dac8563.hpp"
+#include "GalvoScanner.hpp"
 #endif
 
 #if APP_USE_GIMBAL
@@ -29,6 +30,7 @@
 
 #if APP_USE_GIMBAL && TARGET_STM32H723
 extern SPI_HandleTypeDef hspi3;
+extern TIM_HandleTypeDef htim7;
 #endif
 
 //---------------------------------------------------------------------------------------------------
@@ -79,7 +81,8 @@ void AppManager::initApp()
     DAC8563::instance().setInternalRef(true);
     DAC8563::instance().setVoltage(DAC8563::CHANNEL_A, 0.0f);
     DAC8563::instance().setVoltage(DAC8563::CHANNEL_B, 0.0f);
-    schedule([]() { DAC8563::instance().task(); });
+    GalvoScanner::instance().init(&htim7);
+    schedule([]() { GalvoScanner::instance().task(); });
 #endif
 
     cmd.init();
@@ -131,3 +134,5 @@ void AppManager::task()
         vTaskDelay(1);
     }
 }
+//TODO:云台控制算法
+//TODO:上位机通讯

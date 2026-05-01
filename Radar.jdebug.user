@@ -1,25 +1,35 @@
 
 
-GraphedExpression="g_dac8563Data.fb.outputVoltageA", Color=#e56a6f
-GraphedExpression="g_dac8563Data.fb.outputVoltageB", Color=#35792b
-OpenDocument="Dac8563.cpp", FilePath="D:/PROJECT/Piny/PinyRadar/Src/App/RobotModules/Gimbal/Galvanometer/Dac8563.cpp", Line=62
-OpenDocument="main.c", FilePath="D:/PROJECT/Piny/PinyRadar/Src/Common/Soc/stm32h723/hal/Core/Src/main.c", Line=95
-OpenDocument="Dac8563.hpp", FilePath="D:/PROJECT/Piny/PinyRadar/Src/App/RobotModules/Gimbal/Galvanometer/Dac8563.hpp", Line=123
-OpenDocument="usbd_conf.c", FilePath="D:/PROJECT/Piny/PinyRadar/Src/Common/Soc/stm32h723/hal/USB_DEVICE/Target/usbd_conf.c", Line=502
+GraphedExpression="yawMotor.multipCirAng", DisplayFormat=DISPLAY_FORMAT_DEC, Color=#e56a6f
+GraphedExpression="pitchMotor.multipCirAng", Color=#35792b
+OpenDocument="Bsp_usb.hpp", FilePath="D:/PROJECT/Piny/PinyRadar/Src/Common/Bsp/Usb/Bsp_usb.hpp", Line=0
+OpenDocument="main.c", FilePath="D:/PROJECT/Piny/PinyRadar/Src/Common/Soc/stm32h723/hal/Core/Src/main.c", Line=80
+OpenDocument="Dac8563.hpp", FilePath="D:/PROJECT/Piny/PinyRadar/Src/App/RobotModules/Gimbal/Galvanometer/Dac8563.hpp", Line=142
+OpenDocument="AppManager.cpp", FilePath="D:/PROJECT/Piny/PinyRadar/Src/App/AppManager.cpp", Line=36
+OpenDocument="PinyCore.cpp", FilePath="D:/PROJECT/Piny/PinyRadar/Src/PinyCore.cpp", Line=0
 OpenToolbar="Debug", Floating=0, x=0, y=0
-OpenWindow="Call Stack", DockArea=RIGHT, x=0, y=1, w=972, h=218, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
-OpenWindow="Registers 1", DockArea=RIGHT, x=0, y=0, w=972, h=223, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0, FilteredItems=[], RefreshRate=1
-OpenWindow="Watched Data 1", DockArea=RIGHT, x=0, y=2, w=972, h=290, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
-OpenWindow="Data Sampling", DockArea=LEFT, x=0, y=0, w=802, h=162, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0, VisibleTab=0, UniformSampleSpacing=0
-OpenWindow="Timeline", DockArea=LEFT, x=0, y=1, w=802, h=570, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=1, DataPaneShown=1, PowerPaneShown=0, CodePaneShown=0, PinCursor="Cursor Movable", TimePerDiv="1 s / Div", TimeStampFormat="Time", DataGraphDrawAsPoints=0, DataGraphLegendShown=1, DataGraphUniformSampleSpacing=0, DataGraphLegendPosition="484;403", DataGraphShowNamesAtCursor=0, PowerGraphDrawAsPoints=0, PowerGraphLegendShown=0, PowerGraphAvgFilterTime=Off, PowerGraphAvgFilterLen=Off, PowerGraphUniformSampleSpacing=0, PowerGraphLegendPosition="451;-27", CodeGraphLegendShown=0, CodeGraphLegendPosition="408;-19"
+OpenWindow="Watched Data 1", DockArea=RIGHT, x=0, y=0, w=867, h=733, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
+OpenWindow="Data Sampling", DockArea=LEFT, x=0, y=0, w=812, h=226, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0, VisibleTab=0, UniformSampleSpacing=0
+OpenWindow="Timeline", DockArea=LEFT, x=0, y=1, w=812, h=506, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=1, DataPaneShown=1, PowerPaneShown=0, CodePaneShown=0, PinCursor="Cursor Movable", TimePerDiv="10 s", TimeStampFormat="Time", DataGraphDrawAsPoints=0, DataGraphLegendShown=1, DataGraphUniformSampleSpacing=0, DataGraphLegendPosition="497;323", DataGraphShowNamesAtCursor=0, PowerGraphDrawAsPoints=0, PowerGraphLegendShown=0, PowerGraphAvgFilterTime=Off, PowerGraphAvgFilterLen=Off, PowerGraphUniformSampleSpacing=0, PowerGraphLegendPosition="289;0", CodeGraphLegendShown=0, CodeGraphLegendPosition="295;0"
 OpenWindow="Console", DockArea=BOTTOM, x=0, y=0, w=1920, h=213, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
 SmartViewPlugin="", Page="", Toolbar="Hidden", Window="SmartView 1"
-TableHeader="Call Stack", SortCol="Function", SortOrder="ASCENDING", VisibleCols=["Function";"Stack Frame";"Source";"PC";"Return Address";"Stack Used"], ColWidths=[162;112;170;100;168;260]
-TableHeader="Data Sampling Table", SortCol="None", SortOrder="ASCENDING", VisibleCols=["Index";"Time";" g_dac8563Data.fb.outputVoltageA";" g_dac8563Data.fb.outputVoltageB"], ColWidths=[100;100;100;100]
-TableHeader="Data Sampling Setup", SortCol="Expression", SortOrder="ASCENDING", VisibleCols=["Expression";"Type";"Value";"Min";"Max";"Average";"# Changes";"Min. Change";"Max. Change"], ColWidths=[182;100;112;100;100;100;100;100;100]
+TableHeader="Data Sampling Table", SortCol="None", SortOrder="ASCENDING", VisibleCols=["Index";"Time";" yawMotor.multipCirAng";" pitchMotor.multipCirAng"], ColWidths=[100;100;100;100]
+TableHeader="Data Sampling Setup", SortCol="Expression", SortOrder="ASCENDING", VisibleCols=["Expression";"Type";"Value";"Min";"Max";"Average";"# Changes";"Min. Change";"Max. Change"], ColWidths=[182;100;105;105;100;112;100;105;100]
 TableHeader="Power Sampling", SortCol="None", SortOrder="ASCENDING", VisibleCols=["Index";"Time";"Ch 0"], ColWidths=[100;100;100]
-TableHeader="Registers 1", SortCol="Name", SortOrder="ASCENDING", VisibleCols=["Name";"Value";"Description"], ColWidths=[130;105;720]
-TableHeader="Watched Data 1", SortCol="Expression", SortOrder="ASCENDING", VisibleCols=["Expression";"Value";"Location";"Refresh";"Access"], ColWidths=[166;123;100;368;198]
+TableHeader="Watched Data 1", SortCol="Expression", SortOrder="ASCENDING", VisibleCols=["Expression";"Value";"Location";"Refresh";"Access"], ColWidths=[166;123;100;100;361]
 TableHeader="RegisterSelectionDialog", SortCol="None", SortOrder="ASCENDING", VisibleCols=[], ColWidths=[]
 TableHeader="TargetExceptionDialog", SortCol="Name", SortOrder="ASCENDING", VisibleCols=["Name";"Value";"Address";"Description"], ColWidths=[200;100;100;359]
 WatchedExpression="g_dac8563Data", RefreshRate=5, Window=Watched Data 1
+WatchedExpression="yawMotor", RefreshRate=5, Window=Watched Data 1
+WatchedExpression="pitchMotor", RefreshRate=5, Window=Watched Data 1
+WatchedExpression="manualMotorEnable", RefreshRate=1, Window=Watched Data 1
+WatchedExpression="overrideStateEnable", RefreshRate=1, Window=Watched Data 1
+WatchedExpression="overrideState", RefreshRate=2, Window=Watched Data 1
+WatchedExpression="manualPitchRad", RefreshRate=5, Window=Watched Data 1
+WatchedExpression="visionTx", RefreshRate=5, Window=Watched Data 1
+WatchedExpression="visionRx", RefreshRate=5, Window=Watched Data 1
+WatchedExpression="pitchPid", RefreshRate=5, Window=Watched Data 1
+WatchedExpression="yawPid", RefreshRate=5, Window=Watched Data 1
+WatchedExpression="readMotorPidRequest ", RefreshRate=1, Window=Watched Data 1
+WatchedExpression="gimbal", RefreshRate=2, Window=Watched Data 1
+WatchedExpression="pitchMotorResetRequest ", RefreshRate=1, Window=Watched Data 1
