@@ -34,3 +34,17 @@
 - Added `PcLink` as a framework-compatible node, but did not instantiate it in `AppManager` because no source currently populates the radar TX data.
 - `RadarRxPacket` can be larger than a single USB FS packet, so `PcLink` uses `PacketStreamAssembler` to reconstruct split incoming packets byte by byte.
 - Generic `RxPacket` frequency alone is not enough to detect disconnects because it is updated only on receive; it now also tracks `lastReceiveTick()` and `onlineWithin()`.
+
+## Cleanup Pass Notes
+- User-confirmed obsolete RAM globals are concentrated in `VisionPacketImpl.hpp`, `Vision.cpp`, `Standard.cpp`, and the gimbal host test.
+- `visionCommStats` drives communication counters and raw RX frame snapshots only; packet frame debug snapshots `visionRx`/`visionTx` can remain without it.
+- PID read/sync request state is a self-contained debug/tuning path in `Standard.cpp`; removing it should also remove the local sync baseline helpers.
+- Manual angle override still appears active through `manualMotorEnable`, `manualYawRad`, and `manualPitchRad`; only the separate manual speed global was requested for deletion.
+- User later requested `pitchPid` and `yawPid` back as direct debugger-edit targets. Keep those two globals and a small internal sync cache, but do not restore busy/done/failed/read request globals.
+- `VisionTxFrameDebug_s`, `VisionRxFrameDebug_s`, and `MTMotor::PidDebugSnapshot_s` have no remaining consumer once `visionRx/visionTx` and PID readback state are removed.
+
+## Vision Motor Reset Flag
+- The Vision RX frame had 6 reserved flag bits after `setzero` and `enable`; one bit is now used as `motorReset`, leaving 5 reserved bits and preserving the 16-byte frame size.
+- The embedded side treats `motorReset` as a request edge, not a level command: a continuous high flag resets once, then must go low before another reset can trigger.
+- Offline/stale vision data clears the edge latch and does not trigger a reset from the last stored packet.
+- `Standard::update()` reuses the existing `MTMotor::resetMotor()` path for both yaw and pitch when the vision request edge is consumed.

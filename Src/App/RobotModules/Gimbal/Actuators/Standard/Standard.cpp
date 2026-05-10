@@ -1,6 +1,8 @@
 #include "Standard.hpp"
 
 #include <algorithm>
+#include <cstddef>
+#include <cstring>
 #include <cmath>
 #include "FreeRTOS.h"
 #include "queue.h"
@@ -11,67 +13,44 @@
 
 #include "./State/State.hpp"
 
+#if EXTENSION_REFEREE
+#include "Referee.hpp"
+#endif
+
 using namespace GIMBAL;
 using namespace PINYMOTOR;
 using namespace PINYMOTOR::MTMOTOR;
 
 namespace {
 
-void copyPidDebugSnapshot(const MTMotor::PidDebugSnapshot_s &_source,
-                          MotorPidDebug_s &_target)
-{
-    _target.currentKp = _source.currentKp;
-    _target.currentKi = _source.currentKi;
-    _target.speedKp = _source.speedKp;
-    _target.speedKi = _source.speedKi;
-    _target.positionKp = _source.positionKp;
-    _target.positionKi = _source.positionKi;
-    _target.positionKd = _source.positionKd;
-    _target.validMask = _source.validMask;
-}
-
-struct PidSyncChange_s {
-    uint8_t axis = MOTOR_PID_AXIS_NONE;
-    uint8_t index = MOTOR_PID_INDEX_NONE;
-    float value = 0.0f;
-};
+constexpr float MANUAL_MAX_SPEED_RADPS = 2.0f;
+constexpr float VISION_CTRL_MIN_SPEED_RADPS = 0.1f;
+constexpr float VISION_CTRL_MAX_SPEED_RADPS = 30.0f;
+constexpr uint32_t ERROR_STATE_POLL_INTERVAL_MS = 100U;
+#if GIMBAL_ENABLE_RADAR_LINK && EXTENSION_REFEREE
+constexpr uint32_t RADAR_REFEREE_TX_PERIOD_MS = 200U;
+constexpr uint32_t RADAR_LINK_RX_TIMEOUT_MS = 400U;
+#endif
 
 MotorPidDebug_s syncedPitchPid{};
 MotorPidDebug_s syncedYawPid{};
 bool syncedPitchPidValid = false;
 bool syncedYawPidValid = false;
+uint32_t lastErrorStatePollTick = 0U;
+#if GIMBAL_ENABLE_RADAR_LINK && EXTENSION_REFEREE
+uint32_t lastRadarRefereeTxTick = 0U;
+uint8_t lastRadarCmd = 0U;
+bool radarCmdSent = false;
+#endif
 
-constexpr float DEBUG_SPEED_MIN_RADPS = 0.1f;
-constexpr float DEBUG_SPEED_MAX_RADPS = 30.0f;
-
-float clampDebugSpeedRadps(float _speedRadps)
+float visionCtrlMaxSpeedRadps()
 {
-    if (!std::isfinite(_speedRadps)) {
-        return DEBUG_SPEED_MIN_RADPS;
+    const float speed = DebugData::visionCtrlMaxSpeedRadps;
+    if (!std::isfinite(speed)) {
+        return CTRL_MAX_SPEED_RADPS;
     }
-    return std::clamp(_speedRadps, DEBUG_SPEED_MIN_RADPS, DEBUG_SPEED_MAX_RADPS);
-}
-
-float ctrlMaxSpeedRadps()
-{
-    return clampDebugSpeedRadps(DebugData::ctrlMaxSpeedRadps);
-}
-
-MTMotor *selectPidDebugMotor(uint8_t _axis, MTMotor *_pitch, MTMotor *_yaw)
-{
-    if (_axis == MOTOR_PID_AXIS_PITCH) {
-        return _pitch;
-    }
-    if (_axis == MOTOR_PID_AXIS_YAW) {
-        return _yaw;
-    }
-    return nullptr;
-}
-
-void resetPidSyncBaseline()
-{
-    syncedPitchPidValid = false;
-    syncedYawPidValid = false;
+    return std::clamp(speed, VISION_CTRL_MIN_SPEED_RADPS,
+                      VISION_CTRL_MAX_SPEED_RADPS);
 }
 
 void adoptPidSyncBaseline()
@@ -82,62 +61,51 @@ void adoptPidSyncBaseline()
     syncedYawPidValid = true;
 }
 
-void ensurePidSyncBaseline()
-{
-    if (!syncedPitchPidValid) {
-        syncedPitchPid = DebugData::pitchPid;
-        syncedPitchPidValid = true;
-    }
-    if (!syncedYawPidValid) {
-        syncedYawPid = DebugData::yawPid;
-        syncedYawPidValid = true;
-    }
-}
-
-bool selectPidFieldChange(uint8_t _axis, const MotorPidDebug_s &_desired,
-                          const MotorPidDebug_s &_synced, PidSyncChange_s &_change)
+bool selectPidFieldChange(const MotorPidDebug_s &_desired,
+                          const MotorPidDebug_s &_synced,
+                          PIDIndex_e &_index, float &_value)
 {
     if (_desired.currentKp != _synced.currentKp) {
-        _change = {_axis, static_cast<uint8_t>(PIDIndex_e::CURRENT_KP),
-                   _desired.currentKp};
+        _index = PIDIndex_e::CURRENT_KP;
+        _value = _desired.currentKp;
         return true;
     }
     if (_desired.currentKi != _synced.currentKi) {
-        _change = {_axis, static_cast<uint8_t>(PIDIndex_e::CURRENT_KI),
-                   _desired.currentKi};
+        _index = PIDIndex_e::CURRENT_KI;
+        _value = _desired.currentKi;
         return true;
     }
     if (_desired.speedKp != _synced.speedKp) {
-        _change = {_axis, static_cast<uint8_t>(PIDIndex_e::SPEED_KP),
-                   _desired.speedKp};
+        _index = PIDIndex_e::SPEED_KP;
+        _value = _desired.speedKp;
         return true;
     }
     if (_desired.speedKi != _synced.speedKi) {
-        _change = {_axis, static_cast<uint8_t>(PIDIndex_e::SPEED_KI),
-                   _desired.speedKi};
+        _index = PIDIndex_e::SPEED_KI;
+        _value = _desired.speedKi;
         return true;
     }
     if (_desired.positionKp != _synced.positionKp) {
-        _change = {_axis, static_cast<uint8_t>(PIDIndex_e::POSITION_KP),
-                   _desired.positionKp};
+        _index = PIDIndex_e::POSITION_KP;
+        _value = _desired.positionKp;
         return true;
     }
     if (_desired.positionKi != _synced.positionKi) {
-        _change = {_axis, static_cast<uint8_t>(PIDIndex_e::POSITION_KI),
-                   _desired.positionKi};
+        _index = PIDIndex_e::POSITION_KI;
+        _value = _desired.positionKi;
         return true;
     }
     if (_desired.positionKd != _synced.positionKd) {
-        _change = {_axis, static_cast<uint8_t>(PIDIndex_e::POSITION_KD),
-                   _desired.positionKd};
+        _index = PIDIndex_e::POSITION_KD;
+        _value = _desired.positionKd;
         return true;
     }
     return false;
 }
 
-void updatePidField(MotorPidDebug_s &_pid, uint8_t _index, float _value)
+void updatePidField(MotorPidDebug_s &_pid, PIDIndex_e _index, float _value)
 {
-    switch (static_cast<PIDIndex_e>(_index)) {
+    switch (_index) {
     case PIDIndex_e::CURRENT_KP:
         _pid.currentKp = _value;
         break;
@@ -164,51 +132,37 @@ void updatePidField(MotorPidDebug_s &_pid, uint8_t _index, float _value)
     }
 }
 
+bool syncPidTargetToRam(MTMotor *_motor, const MotorPidDebug_s &_desired,
+                        MotorPidDebug_s &_synced, bool &_syncedValid)
+{
+    if (!_syncedValid) {
+        _synced = _desired;
+        _syncedValid = true;
+        return false;
+    }
+    if (_motor == nullptr) {
+        return false;
+    }
+
+    PIDIndex_e index = PIDIndex_e::CURRENT_KP;
+    float value = 0.0f;
+    if (!selectPidFieldChange(_desired, _synced, index, value)) {
+        return false;
+    }
+
+    static_cast<void>(_motor->writePIDToRam(index, value));
+    updatePidField(_synced, index, value);
+    return true;
+}
+
 bool syncChangedPidToRam(MTMotor *_pitch, MTMotor *_yaw)
 {
-    if (!DebugData::motorPidAutoSyncEnable || DebugData::motorPidSyncBusy) {
-        return false;
+    if (syncPidTargetToRam(_pitch, DebugData::pitchPid, syncedPitchPid,
+                           syncedPitchPidValid)) {
+        return true;
     }
-
-    ensurePidSyncBaseline();
-
-    PidSyncChange_s change{};
-    const bool pitchChanged =
-            _pitch != nullptr &&
-            selectPidFieldChange(MOTOR_PID_AXIS_PITCH, DebugData::pitchPid,
-                                 syncedPitchPid, change);
-    const bool yawChanged =
-            !pitchChanged && _yaw != nullptr &&
-            selectPidFieldChange(MOTOR_PID_AXIS_YAW, DebugData::yawPid, syncedYawPid,
-                                 change);
-    if (!pitchChanged && !yawChanged) {
-        return false;
-    }
-
-    MTMotor *motor = selectPidDebugMotor(change.axis, _pitch, _yaw);
-    if (motor == nullptr) {
-        return false;
-    }
-
-    DebugData::motorPidSyncBusy = true;
-    DebugData::motorPidSyncFailed = false;
-    DebugData::motorPidSyncAxis = change.axis;
-    DebugData::motorPidSyncIndex = change.index;
-
-    const bool writeOk =
-            motor->writePIDToRam(static_cast<PIDIndex_e>(change.index), change.value);
-    if (writeOk) {
-        MotorPidDebug_s &syncedPid =
-                change.axis == MOTOR_PID_AXIS_PITCH ? syncedPitchPid : syncedYawPid;
-        updatePidField(syncedPid, change.index, change.value);
-    } else {
-        DebugData::motorPidSyncFailed = true;
-        DebugData::motorPidAutoSyncEnable = false;
-    }
-
-    DebugData::motorPidSyncTimestamp = xTaskGetTickCount();
-    DebugData::motorPidSyncBusy = false;
-    return true;
+    return syncPidTargetToRam(_yaw, DebugData::yawPid, syncedYawPid,
+                              syncedYawPidValid);
 }
 
 bool resetRequestedMotor(volatile bool &_request, MTMotor *_motor)
@@ -223,6 +177,133 @@ bool resetRequestedMotor(volatile bool &_request, MTMotor *_motor)
     }
     return true;
 }
+
+void resetMotor(MTMotor *_motor)
+{
+    if (_motor != nullptr) {
+        static_cast<void>(_motor->resetMotor());
+    }
+}
+
+void updateMotorErrorDebug(MotorErrorDebug_s &_debug, MTMotor *_motor,
+                           uint32_t _timestamp)
+{
+    if (_motor == nullptr) {
+        _debug = {};
+        _debug.requestFailed = true;
+        _debug.timestamp = _timestamp;
+        return;
+    }
+
+    const bool requestOk = _motor->requestErrorState();
+    const uint16_t errorState = _motor->motorStatus().error_state;
+    const auto alertLevel = MTMotor::classifyErrorState(errorState);
+
+    _debug.errorState = errorState;
+    _debug.alertLevel = static_cast<uint8_t>(alertLevel);
+    _debug.beepCount = MTMotor::beepCountForAlert(alertLevel);
+    _debug.requestFailed = !requestOk;
+    _debug.timestamp = _timestamp;
+}
+
+void updateGimbalErrorDebug(MTMotor *_pitch, MTMotor *_yaw)
+{
+    const uint32_t now = xTaskGetTickCount();
+    if ((now - lastErrorStatePollTick) < pdMS_TO_TICKS(ERROR_STATE_POLL_INTERVAL_MS)) {
+        return;
+    }
+
+    lastErrorStatePollTick = now;
+    updateMotorErrorDebug(DebugData::gimbalError.pitch, _pitch, now);
+    updateMotorErrorDebug(DebugData::gimbalError.yaw, _yaw, now);
+}
+
+#if GIMBAL_ENABLE_RADAR_LINK && EXTENSION_REFEREE
+REFEREE::MapRobotData_s makeMapRobotData(const PcRxPacket::ProtoData_s &_radar)
+{
+    REFEREE::MapRobotData_s map{};
+    map.enemyHeroPositionX = _radar.enemyHeroPositionX;
+    map.enemyHeroPositionY = _radar.enemyHeroPositionY;
+    map.enemyEngineerPositionX = _radar.enemyEngineerPositionX;
+    map.enemyEngineerPositionY = _radar.enemyEngineerPositionY;
+    map.enemyInfantry3PositionX = _radar.enemyInfantry3PositionX;
+    map.enemyInfantry3PositionY = _radar.enemyInfantry3PositionY;
+    map.enemyInfantry4PositionX = _radar.enemyInfantry4PositionX;
+    map.enemyInfantry4PositionY = _radar.enemyInfantry4PositionY;
+    map.enemyDronePositionX = _radar.enemyDronePositionX;
+    map.enemyDronePositionY = _radar.enemyDronePositionY;
+    map.enemySentryPositionX = _radar.enemySentryPositionX;
+    map.enemySentryPositionY = _radar.enemySentryPositionY;
+    map.allyHeroPositionX = _radar.allyHeroPositionX;
+    map.allyHeroPositionY = _radar.allyHeroPositionY;
+    map.allyEngineerPositionX = _radar.allyEngineerPositionX;
+    map.allyEngineerPositionY = _radar.allyEngineerPositionY;
+    map.allyInfantry3PositionX = _radar.allyInfantry3PositionX;
+    map.allyInfantry3PositionY = _radar.allyInfantry3PositionY;
+    map.allyInfantry4PositionX = _radar.allyInfantry4PositionX;
+    map.allyInfantry4PositionY = _radar.allyInfantry4PositionY;
+    map.allyDronePositionX = _radar.allyDronePositionX;
+    map.allyDronePositionY = _radar.allyDronePositionY;
+    map.allySentryPositionX = _radar.allySentryPositionX;
+    map.allySentryPositionY = _radar.allySentryPositionY;
+    return map;
+}
+
+REFEREE::RadarAutonomousCmd_s makeRadarAutonomousCmd(const PcRxPacket::ProtoData_s &_radar)
+{
+    REFEREE::RadarAutonomousCmd_s cmd{};
+    cmd.radarCmd = _radar.radarCmd;
+    return cmd;
+}
+
+REFEREE::RobotInteractionData_s makeRadarInteractionData(uint16_t _senderId,
+                                                         const REFEREE::RadarAutonomousCmd_s &_cmd)
+{
+    REFEREE::RobotInteractionData_s interaction{};
+    interaction.dataCmdId = REFEREE::RADAR_AUTONOMOUS_CMD_ID;
+    interaction.senderId = _senderId;
+    interaction.receiverId = REFEREE::REFEREE_SERVER_ID;
+    std::memcpy(interaction.userData, &_cmd, sizeof(_cmd));
+    return interaction;
+}
+
+void forwardRadarToReferee(PcLink &_radarLink)
+{
+    const uint32_t now = xTaskGetTickCount();
+    if ((now - lastRadarRefereeTxTick) < pdMS_TO_TICKS(RADAR_REFEREE_TX_PERIOD_MS)) {
+        return;
+    }
+    if (!_radarLink.onlineWithin(RADAR_LINK_RX_TIMEOUT_MS) || !referee) {
+        return;
+    }
+
+    const auto &radar = _radarLink.data();
+    const uint16_t senderId = referee->receiver.getRefereeData().gameRobotStatus.robotId;
+    if (senderId == 0U) {
+        return;
+    }
+
+    if (!radarCmdSent || radar.radarCmd != lastRadarCmd) {
+        const auto cmd = makeRadarAutonomousCmd(radar);
+        auto interaction = makeRadarInteractionData(senderId, cmd);
+        const uint16_t dataLen = static_cast<uint16_t>(
+                offsetof(REFEREE::RobotInteractionData_s, userData) + sizeof(cmd));
+        static_cast<void>(referee->transmitter.sendData(
+                static_cast<uint16_t>(REFEREE::CmdId_e::ROBOT_INTERACTION_DATA),
+                reinterpret_cast<uint8_t *>(&interaction), dataLen));
+        lastRadarCmd = radar.radarCmd;
+        radarCmdSent = true;
+        lastRadarRefereeTxTick = now;
+        return;
+    }
+
+    auto map = makeMapRobotData(radar);
+    static_cast<void>(referee->transmitter.sendData(
+            static_cast<uint16_t>(REFEREE::CmdId_e::RADAR_TARGET_POSITIONX),
+            reinterpret_cast<uint8_t *>(&map), sizeof(map)));
+    lastRadarRefereeTxTick = now;
+}
+#endif
 
 } // namespace
 
@@ -268,6 +349,8 @@ Standard::Standard()
     this->stateFactory_.addState(FSMState_e::STOP, std::make_unique<StopState>(this));
     this->stateFactory_.addState(FSMState_e::RUN, std::make_unique<RunState>(this));
     this->stateFactory_.init(this->stateFactory_.getNextState(FSMState_e::STOP));
+
+    adoptPidSyncBaseline();
 }
 
 void Standard::clampTargets()
@@ -402,7 +485,7 @@ void Standard::ctrlPitch(float _targetPitchRad)
         return;
     }
 
-    motors_.pitch->cmdPosVel(_targetPitchRad, ctrlMaxSpeedRadps(),
+    motors_.pitch->cmdPosVel(_targetPitchRad, visionCtrlMaxSpeedRadps(),
                              PITCH_LIMIT_MIN_RAD, PITCH_LIMIT_MAX_RAD);
 }
 
@@ -412,7 +495,7 @@ void Standard::ctrlYaw(float _targetYawRad)
         return;
     }
 
-    motors_.yaw->cmdPosVel(_targetYawRad, ctrlMaxSpeedRadps(),
+    motors_.yaw->cmdPosVel(_targetYawRad, visionCtrlMaxSpeedRadps(),
                            YAW_LIMIT_RIGHT_RAD, YAW_LIMIT_LEFT_RAD);
 }
 
@@ -479,15 +562,12 @@ void Standard::runPositionControl()
     }
 
     if (DebugData::manualMotorEnable) {
-        const float speedRadps = std::min(
-                clampDebugSpeedRadps(DebugData::manualMaxSpeedRadps),
-                ctrlMaxSpeedRadps());
         targetYawRad_ = DebugData::manualYawRad;
         targetPitchRad_ = DebugData::manualPitchRad;
         clampTargets();
-        motors_.pitch->cmdPosVel(targetPitchRad_, speedRadps,
+        motors_.pitch->cmdPosVel(targetPitchRad_, MANUAL_MAX_SPEED_RADPS,
                                  PITCH_LIMIT_MIN_RAD, PITCH_LIMIT_MAX_RAD);
-        motors_.yaw->cmdPosVel(targetYawRad_, speedRadps,
+        motors_.yaw->cmdPosVel(targetYawRad_, MANUAL_MAX_SPEED_RADPS,
                                YAW_LIMIT_RIGHT_RAD, YAW_LIMIT_LEFT_RAD);
         lastControlTick_ = now;
         return;
@@ -531,12 +611,10 @@ void Standard::runInspectControl()
     targetPitchRad_ = pitchTarget.targetRad;
     inspectPitchToHigh_ = pitchTarget.toUpper;
 
-    motors_.pitch->cmdPosVel(targetPitchRad_,
-                             clampDebugSpeedRadps(DebugData::inspectPitchSpeedRadps),
+    motors_.pitch->cmdPosVel(targetPitchRad_, INSPECT_PITCH_SPEED_RADPS,
                              PITCH_LIMIT_MIN_RAD,
                              PITCH_LIMIT_MAX_RAD);
-    motors_.yaw->cmdPosVel(targetYawRad_,
-                           clampDebugSpeedRadps(DebugData::inspectYawSpeedRadps),
+    motors_.yaw->cmdPosVel(targetYawRad_, INSPECT_YAW_SPEED_RADPS,
                            YAW_LIMIT_RIGHT_RAD, YAW_LIMIT_LEFT_RAD);
     lastControlTick_ = now;
 }
@@ -544,78 +622,23 @@ void Standard::runInspectControl()
 
 void Standard::update(void *_param)
 {
+    updateGimbalErrorDebug(motors_.pitch, motors_.yaw);
+
+    if (consumeVisionMotorResetRequest(vision.onlineWithin(VISION_RX_TIMEOUT_MS),
+                                       vision.data().motorReset,
+                                       lastVisionMotorReset_)) {
+        resetMotor(motors_.yaw);
+        resetMotor(motors_.pitch);
+        refreshDebugMotorData();
+        updateVisionFeedback();
+        return;
+    }
+
     const bool yawResetRequested =
             resetRequestedMotor(DebugData::yawMotorResetRequest, motors_.yaw);
     const bool pitchResetRequested =
             resetRequestedMotor(DebugData::pitchMotorResetRequest, motors_.pitch);
     if (yawResetRequested || pitchResetRequested) {
-        refreshDebugMotorData();
-        updateVisionFeedback();
-        return;
-    }
-
-    if (DebugData::motorPidReadBusy) {
-        stop();
-
-        const auto &pitchSnapshot = motors_.pitch->pidDebugSnapshot();
-        const auto &yawSnapshot = motors_.yaw->pidDebugSnapshot();
-        copyPidDebugSnapshot(pitchSnapshot, DebugData::pitchPid);
-        copyPidDebugSnapshot(yawSnapshot, DebugData::yawPid);
-
-        if (pitchSnapshot.done && yawSnapshot.done) {
-            DebugData::motorPidReadFailed = pitchSnapshot.failed || yawSnapshot.failed;
-            if (pitchSnapshot.failed) {
-                DebugData::motorPidReadFailAxis = MOTOR_PID_AXIS_PITCH;
-                DebugData::motorPidReadFailIndex = pitchSnapshot.failIndex;
-            } else if (yawSnapshot.failed) {
-                DebugData::motorPidReadFailAxis = MOTOR_PID_AXIS_YAW;
-                DebugData::motorPidReadFailIndex = yawSnapshot.failIndex;
-            } else {
-                DebugData::motorPidReadFailAxis = MOTOR_PID_AXIS_NONE;
-                DebugData::motorPidReadFailIndex = MOTOR_PID_INDEX_NONE;
-            }
-            DebugData::motorPidReadTimestamp = xTaskGetTickCount();
-            DebugData::motorPidReadDone = true;
-            DebugData::motorPidReadBusy = false;
-            if (!DebugData::motorPidReadFailed) {
-                adoptPidSyncBaseline();
-                DebugData::motorPidAutoSyncEnable = true;
-            }
-        }
-
-        refreshDebugMotorData();
-        updateVisionFeedback();
-        return;
-    }
-
-    if (DebugData::readMotorPidRequest) {
-        DebugData::readMotorPidRequest = false;
-        DebugData::motorPidReadBusy = true;
-        DebugData::motorPidReadDone = false;
-        DebugData::motorPidReadFailed = false;
-        DebugData::motorPidReadFailAxis = MOTOR_PID_AXIS_NONE;
-        DebugData::motorPidReadFailIndex = MOTOR_PID_INDEX_NONE;
-        DebugData::pitchPid = {};
-        DebugData::yawPid = {};
-        DebugData::motorPidAutoSyncEnable = false;
-        DebugData::motorPidSyncFailed = false;
-        DebugData::motorPidSyncAxis = MOTOR_PID_AXIS_NONE;
-        DebugData::motorPidSyncIndex = MOTOR_PID_INDEX_NONE;
-        resetPidSyncBaseline();
-
-        stop();
-
-        const bool pitchOk = motors_.pitch != nullptr && motors_.pitch->requestPidDebugRead();
-        const bool yawOk = motors_.yaw != nullptr && motors_.yaw->requestPidDebugRead();
-        if (!pitchOk || !yawOk) {
-            DebugData::motorPidReadFailed = true;
-            DebugData::motorPidReadFailAxis =
-                    !pitchOk ? MOTOR_PID_AXIS_PITCH : MOTOR_PID_AXIS_YAW;
-            DebugData::motorPidReadFailIndex = MOTOR_PID_INDEX_NONE;
-            DebugData::motorPidReadTimestamp = xTaskGetTickCount();
-            DebugData::motorPidReadDone = true;
-            DebugData::motorPidReadBusy = false;
-        }
         refreshDebugMotorData();
         updateVisionFeedback();
         return;
@@ -631,6 +654,9 @@ void Standard::update(void *_param)
     pullControlState(_param);
     applyVisionControl();
     updateVisionFeedback();
+#if GIMBAL_ENABLE_RADAR_LINK && EXTENSION_REFEREE
+    forwardRadarToReferee(radarLink);
+#endif
     this->stateFactory_.update();
 }
 

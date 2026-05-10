@@ -64,7 +64,8 @@ public:
     struct ProtoData_s {
         uint8_t setzero:1;
         uint8_t enable:1;
-        uint8_t reserved:6;
+        uint8_t motorReset:1;
+        uint8_t reserved:5;
         float pitch;
         float yaw;
         uint32_t timestamp;
@@ -76,7 +77,8 @@ public:
             uint8_t header;
             uint8_t setzero:1;
             uint8_t enable:1;
-            uint8_t reserved:6;
+            uint8_t motorReset:1;
+            uint8_t reserved:5;
             float pitch;
             float yaw;
             uint32_t timestamp; //ms
@@ -91,6 +93,8 @@ public:
         d.header = ID;
         d.setzero = _protoData.setzero ? 1U : 0U;
         d.enable = _protoData.enable ? 1U : 0U;
+        d.motorReset = _protoData.motorReset ? 1U : 0U;
+        d.reserved = _protoData.reserved;
         d.pitch = _protoData.pitch;
         d.yaw = _protoData.yaw;
         d.timestamp = _protoData.timestamp;
@@ -105,6 +109,7 @@ public:
         if (validate(_data)) {
             _protoData.setzero = _data.content.setzero;
             _protoData.enable = _data.content.enable;
+            _protoData.motorReset = _data.content.motorReset;
             _protoData.reserved = _data.content.reserved;
             _protoData.pitch = _data.content.pitch;
             _protoData.yaw = _data.content.yaw;
@@ -127,6 +132,21 @@ inline constexpr float degreesToRadians(float _deg)
 inline constexpr float radiansToDegrees(float _rad)
 {
     return _rad * VISION_RAD_TO_DEG;
+}
+
+inline bool consumeVisionMotorResetRequest(bool _receiverRecent,
+                                           uint8_t _motorReset,
+                                           bool &_lastMotorReset)
+{
+    if (!_receiverRecent) {
+        _lastMotorReset = false;
+        return false;
+    }
+
+    const bool requested = _motorReset != 0U;
+    const bool triggered = requested && !_lastMotorReset;
+    _lastMotorReset = requested;
+    return triggered;
 }
 
 template <typename PacketT> class PacketStreamAssembler {
@@ -180,12 +200,6 @@ struct VisionTarget_s {
     float pitchRad = 0.0f;
 };
 
-inline constexpr uint8_t MOTOR_PID_DEBUG_COUNT = 7;
-inline constexpr uint8_t MOTOR_PID_AXIS_NONE = 0;
-inline constexpr uint8_t MOTOR_PID_AXIS_PITCH = 1;
-inline constexpr uint8_t MOTOR_PID_AXIS_YAW = 2;
-inline constexpr uint8_t MOTOR_PID_INDEX_NONE = 0;
-
 struct MotorPidDebug_s {
     float currentKp = 0.0f;
     float currentKi = 0.0f;
@@ -194,108 +208,35 @@ struct MotorPidDebug_s {
     float positionKp = 0.0f;
     float positionKi = 0.0f;
     float positionKd = 0.0f;
-    uint8_t validMask = 0;
 };
 
-struct VisionTxFrameDebug_s {
-    uint8_t header = 0;
-    float anglePitch = 0.0f;
-    float angleYaw = 0.0f;
+struct MotorErrorDebug_s {
+    uint16_t errorState = 0;
+    uint8_t alertLevel = 0;
+    uint8_t beepCount = 0;
+    bool requestFailed = false;
     uint32_t timestamp = 0;
-    uint16_t checksum = 0;
 };
 
-struct VisionRxFrameDebug_s {
-    uint8_t header = 0;
-    uint8_t flag = 0;
-    uint8_t setzero = 0;
-    uint8_t enable = 0;
-    uint8_t reserved = 0;
-    float pitch = 0.0f;
-    float yaw = 0.0f;
-    uint32_t timestamp = 0;
-    uint16_t checksum = 0;
-};
-
-inline constexpr uint8_t VISION_COMM_RAW_SNAPSHOT_LEN = 32;
-
-struct VisionCommTxStats_s {
-    uint32_t attemptCnt = 0;
-    uint32_t okCnt = 0;
-    uint32_t failCnt = 0;
-    uint32_t lastLen = 0;
-};
-
-struct VisionCommRxUsbStats_s {
-    uint32_t cbCnt = 0;
-    uint32_t byteCnt = 0;
-    uint32_t lenMatchCnt = 0;
-    uint32_t lenMismatchCnt = 0;
-    uint32_t lastLen = 0;
-    uint32_t expectedLen = 0;
-    uint32_t firstByte = 0;
-};
-
-struct VisionCommRxFrameStats_s {
-    uint32_t okCnt = 0;
-    uint32_t rejectCnt = 0;
-    uint32_t queueOkCnt = 0;
-    uint32_t queueFailCnt = 0;
-    uint32_t lastCrcOk = 0;
-    uint32_t lastQueueResult = 0;
-};
-
-struct VisionCommLastRxFrame_s {
-    uint32_t rawLen = 0;
-    uint8_t header = 0;
-    uint8_t flag = 0;
-    uint8_t setzero = 0;
-    uint8_t enable = 0;
-    uint8_t reserved = 0;
-    float pitch = 0.0f;
-    float yaw = 0.0f;
-    uint32_t timestamp = 0;
-    uint16_t checksum = 0;
-    uint8_t raw[VISION_COMM_RAW_SNAPSHOT_LEN] = {};
-};
-
-struct VisionCommStats_s {
-    VisionCommTxStats_s tx{};
-    VisionCommRxUsbStats_s rxUsb{};
-    VisionCommRxFrameStats_s rxFrame{};
-    VisionCommLastRxFrame_s lastRxFrame{};
+struct GimbalErrorDebug_s {
+    MotorErrorDebug_s pitch{};
+    MotorErrorDebug_s yaw{};
 };
 
 namespace DebugData {
-extern VisionRxFrameDebug_s visionRx;
-extern VisionTxFrameDebug_s visionTx;
-extern volatile VisionCommStats_s visionCommStats;
+extern VisionTxPacket::ProtoData_s visionTx;
+extern VisionRxPacket::ProtoData_s visionRx;
 extern PINYMOTOR::Data_s yawMotor;
 extern PINYMOTOR::Data_s pitchMotor;
+extern GimbalErrorDebug_s gimbalError;
 extern bool manualMotorEnable;
 extern float manualYawRad;
 extern float manualPitchRad;
-extern float manualMaxSpeedRadps;
-extern float ctrlMaxSpeedRadps;
-extern float inspectYawSpeedRadps;
-extern float inspectPitchSpeedRadps;
+extern float visionCtrlMaxSpeedRadps;
 extern bool overrideStateEnable;
 extern FSMState_e overrideState;
-extern volatile bool readMotorPidRequest;
-extern volatile bool motorPidReadBusy;
-extern volatile bool motorPidReadDone;
-extern volatile bool motorPidReadFailed;
-extern uint8_t motorPidReadFailAxis;
-extern uint8_t motorPidReadFailIndex;
-extern uint32_t motorPidReadTimestamp;
 extern MotorPidDebug_s pitchPid;
 extern MotorPidDebug_s yawPid;
-extern volatile bool motorPidAutoSyncEnable;
-extern volatile bool motorPidSyncBusy;
-extern volatile bool motorPidSyncFailed;
-extern uint8_t motorPidSyncAxis;
-extern uint8_t motorPidSyncIndex;
-extern uint32_t motorPidSyncTimestamp;
 extern volatile bool yawMotorResetRequest;
 extern volatile bool pitchMotorResetRequest;
 } // namespace DebugData

@@ -15,11 +15,15 @@ Make the current gimbal vision/control and PC packet flow easier to understand, 
 - [complete] Phase 2: Add focused tests or compile-time validation for packet behavior.
 - [complete] Phase 3: Refactor packet/control code into clearer debug-friendly structure.
 - [complete] Phase 4: Run available verification and document remaining edge cases.
+- [complete] Cleanup pass: remove obsolete debug PID sync/read, vision comm stats, and speed-tuning globals requested by the user.
+- [complete] Vision motor reset flag: add a Vision RX software reset request bit and wire it to yaw/pitch motor reset.
 
 ## Decisions
 - Treat existing modified/untracked files as user work.
 - Keep wire formats stable unless a compile or correctness issue requires a change.
 - Prefer small framework-compatible classes and structs over introducing a new subsystem.
+- For cleanup, keep manual angle override, state override, motor reset requests, and packet frame snapshots; remove only the requested debug variables and code that exists solely to service them.
+- Treat the new Vision RX motor reset field as an edge-triggered request to avoid reboot loops if the upper computer keeps the bit high for multiple frames.
 
 ## Errors Encountered
 | Error | Attempt | Resolution |

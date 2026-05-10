@@ -35,3 +35,25 @@
 - Re-ran ARM syntax-only interface check and full `cmake --build build`; both completed successfully.
 - Folded `PcLink.hpp/.cpp` into `Vision.hpp/.cpp`, leaving the Vision folder with only `Vision.hpp`, `Vision.cpp`, and `VisionPacketImpl.hpp`.
 - Integrated PC/radar RX assembly into the existing `Vision` USB callback so `GIMBAL::DebugData::radarRx` updates without requiring a separate `PcLink` instance.
+
+## 2026-05-02
+- Started user-confirmed cleanup of obsolete gimbal debug variables.
+- Located requested globals in `VisionPacketImpl.hpp`, definitions and comm-stat updates in `Vision.cpp`, PID/speed debug consumers in `Standard.cpp`, and type assertions in `test/gimbal/test_gimbal_packet_flow.cpp`.
+- Decided to keep manual angle override, state override, motor reset requests, and frame snapshots; remove requested comm stats, PID request/sync state, and speed-tuning globals.
+- Removed requested debug globals and their Standard/Vision consumers.
+- `rg` confirmed the requested symbols, PID debug helpers, and `VisionCommStats` symbols are no longer present under `Src` or `test`.
+- `cmake --build build` completed successfully; DTCMRAM reported 114264 B and FLASH reported 260740 B after this cleanup.
+- User asked to restore direct global PID edit targets. Added back `GIMBAL::DebugData::pitchPid` and `yawPid`, plus a small internal sync cache in `Standard.cpp` that writes changed fields to motor RAM via `writePIDToRam()`.
+- Removed remaining unused visual frame debug structs/globals and `MTMotor::PidDebugSnapshot_s` readback chain.
+- Verified RED for missing `pitchPid/yawPid` with an ARM syntax-only static assertion, then verified GREEN after implementation.
+- `cmake --build build` completed successfully after the restore/cleanup pass; DTCMRAM reported 114344 B and FLASH reported 260940 B.
+- Changed `VisionTxPacket` transmit frequency from 100 Hz to 500 Hz so embedded-to-vision feedback matches the 2 ms gimbal control cadence.
+
+## 2026-05-10
+- User requested a VisionRxPacket flag that lets the upper computer software-reset the gimbal motors when vision data appears stale while auto aim is running.
+- Added failing-first checks for `VisionRxPacket::motorReset` and a rising-edge reset request helper. RED was verified with ARM `-fsyntax-only`, failing because `motorReset` and `consumeVisionMotorResetRequest` did not exist.
+- Added `motorReset` as one bit split out of the existing Vision RX reserved bits, preserving the 16-byte frame length.
+- Added `consumeVisionMotorResetRequest()` so reset requests trigger only on a fresh high flag and stale offline data is ignored.
+- Wired `Standard::update()` to call existing `MTMotor::resetMotor()` for both yaw and pitch on a vision reset request, then refresh debug/feedback data and return for that cycle.
+- Host Catch2 test execution is still blocked in this shell because the existing test build uses NMake and no host `g++`/`clang++` is on PATH. Used ARM syntax-only checks plus the embedded build instead.
+- `cmake --build build` completed successfully after the motor reset flag change; DTCMRAM reported 114736 B and FLASH reported 269076 B.

@@ -6,50 +6,50 @@
 
 class RadarTxPacket {
 public:
-    static constexpr uint8_t LEN = 50;
-    static constexpr uint8_t ID = 0xA5;
+    static constexpr uint8_t LEN = 29;
+    static constexpr uint8_t ID = 0x5B;
 
     struct ProtoData_s {
-        int stage_remain_time = 0;
-        int ally_1_robot_HP = 0;
-        int ally_2_robot_HP = 0;
-        int ally_3_robot_HP = 0;
-        int ally_4_robot_HP = 0;
-        int ally_7_robot_HP = 0;
-        int ally_outpost_HP = 0;
-        int ally_base_HP = 0;
-        int dart_remaining_time = 0;
-        bool dart_is_attack_target = false;
-        bool opponent_hero_is_marked = false;
-        bool opponent_engineer_is_marked = false;
-        bool opponent_infantry_3_is_marked = false;
-        bool opponent_infantry_4_is_marked = false;
-        bool opponent_sentry_is_marked = false;
-        int double_vulnerability_chance = 0;
-        bool double_vulnerability_active = false;
+        uint16_t stageRemainTime = 0;
+        uint16_t ally1RobotHP = 0;
+        uint16_t ally2RobotHP = 0;
+        uint16_t ally3RobotHP = 0;
+        uint16_t ally4RobotHP = 0;
+        uint16_t ally7RobotHP = 0;
+        uint16_t allyOutpostHP = 0;
+        uint16_t allyBaseHP = 0;
+        uint8_t dartRemainingTime = 0;
+        uint8_t dartIsAttackTarget = 0;
+        uint8_t opponentHeroIsMarked = 0;
+        uint8_t opponentEngineerIsMarked = 0;
+        uint8_t opponentInfantry3IsMarked = 0;
+        uint8_t opponentInfantry4IsMarked = 0;
+        uint8_t opponentSentryIsMarked = 0;
+        uint16_t doubleVulnerabilityChance = 0;
+        uint8_t doubleVulnerabilityActive = 0;
     };
 #pragma pack(push, 1)
     union Data_u {
         Data_u() : bytes{} {}
         struct Data_s {
             uint8_t header;
-            int stage_remain_time;
-            int ally_1_robot_HP;
-            int ally_2_robot_HP;
-            int ally_3_robot_HP;
-            int ally_4_robot_HP;
-            int ally_7_robot_HP;
-            int ally_outpost_HP;
-            int ally_base_HP;
-            int dart_remaining_time;
-            bool dart_is_attack_target;
-            bool opponent_hero_is_marked;
-            bool opponent_engineer_is_marked;
-            bool opponent_infantry_3_is_marked;
-            bool opponent_infantry_4_is_marked;
-            bool opponent_sentry_is_marked;
-            int double_vulnerability_chance;
-            bool double_vulnerability_active;
+            uint16_t stageRemainTime;
+            uint16_t ally1RobotHP;
+            uint16_t ally2RobotHP;
+            uint16_t ally3RobotHP;
+            uint16_t ally4RobotHP;
+            uint16_t ally7RobotHP;
+            uint16_t allyOutpostHP;
+            uint16_t allyBaseHP;
+            uint8_t dartRemainingTime;
+            uint8_t dartIsAttackTarget;
+            uint8_t opponentHeroIsMarked;
+            uint8_t opponentEngineerIsMarked;
+            uint8_t opponentInfantry3IsMarked;
+            uint8_t opponentInfantry4IsMarked;
+            uint8_t opponentSentryIsMarked;
+            uint16_t doubleVulnerabilityChance;
+            uint8_t doubleVulnerabilityActive;
             uint16_t checksum = 0;
         } content;
         uint8_t bytes[LEN];
@@ -60,23 +60,23 @@ public:
     {
         Data_u::Data_s &d = _data.content;
         d.header = ID;
-        d.stage_remain_time = _protoData.stage_remain_time;
-        d.ally_1_robot_HP = _protoData.ally_1_robot_HP;
-        d.ally_2_robot_HP = _protoData.ally_2_robot_HP;
-        d.ally_3_robot_HP = _protoData.ally_3_robot_HP;
-        d.ally_4_robot_HP = _protoData.ally_4_robot_HP;
-        d.ally_7_robot_HP = _protoData.ally_7_robot_HP;
-        d.ally_outpost_HP = _protoData.ally_outpost_HP;
-        d.ally_base_HP = _protoData.ally_base_HP;
-        d.dart_remaining_time = _protoData.dart_remaining_time;
-        d.dart_is_attack_target = _protoData.dart_is_attack_target;
-        d.opponent_hero_is_marked = _protoData.opponent_hero_is_marked;
-        d.opponent_engineer_is_marked = _protoData.opponent_engineer_is_marked;
-        d.opponent_infantry_3_is_marked = _protoData.opponent_infantry_3_is_marked;
-        d.opponent_infantry_4_is_marked = _protoData.opponent_infantry_4_is_marked;
-        d.opponent_sentry_is_marked = _protoData.opponent_sentry_is_marked;
-        d.double_vulnerability_chance = _protoData.double_vulnerability_chance;
-        d.double_vulnerability_active = _protoData.double_vulnerability_active;
+        d.stageRemainTime = _protoData.stageRemainTime;
+        d.ally1RobotHP = _protoData.ally1RobotHP;
+        d.ally2RobotHP = _protoData.ally2RobotHP;
+        d.ally3RobotHP = _protoData.ally3RobotHP;
+        d.ally4RobotHP = _protoData.ally4RobotHP;
+        d.ally7RobotHP = _protoData.ally7RobotHP;
+        d.allyOutpostHP = _protoData.allyOutpostHP;
+        d.allyBaseHP = _protoData.allyBaseHP;
+        d.dartRemainingTime = _protoData.dartRemainingTime;
+        d.dartIsAttackTarget = _protoData.dartIsAttackTarget;
+        d.opponentHeroIsMarked = _protoData.opponentHeroIsMarked;
+        d.opponentEngineerIsMarked = _protoData.opponentEngineerIsMarked;
+        d.opponentInfantry3IsMarked = _protoData.opponentInfantry3IsMarked;
+        d.opponentInfantry4IsMarked = _protoData.opponentInfantry4IsMarked;
+        d.opponentSentryIsMarked = _protoData.opponentSentryIsMarked;
+        d.doubleVulnerabilityChance = _protoData.doubleVulnerabilityChance;
+        d.doubleVulnerabilityActive = _protoData.doubleVulnerabilityActive;
         d.checksum = Get_CRC16_Check_Sum(_data.bytes, LEN - 2, CRC16_INIT);
     }
 
@@ -89,96 +89,91 @@ public:
     static void decompress(const Data_u &_data, ProtoData_s &_protoData)
     {
         if (validate(_data)) {
-            _protoData.stage_remain_time = _data.content.stage_remain_time;
-            _protoData.ally_1_robot_HP = _data.content.ally_1_robot_HP;
-            _protoData.ally_2_robot_HP = _data.content.ally_2_robot_HP;
-            _protoData.ally_3_robot_HP = _data.content.ally_3_robot_HP;
-            _protoData.ally_4_robot_HP = _data.content.ally_4_robot_HP;
-            _protoData.ally_7_robot_HP = _data.content.ally_7_robot_HP;
-            _protoData.ally_outpost_HP = _data.content.ally_outpost_HP;
-            _protoData.ally_base_HP = _data.content.ally_base_HP;
-            _protoData.dart_remaining_time = _data.content.dart_remaining_time;
-            _protoData.dart_is_attack_target = _data.content.dart_is_attack_target;
-            _protoData.opponent_hero_is_marked = _data.content.opponent_hero_is_marked;
-            _protoData.opponent_engineer_is_marked = _data.content.opponent_engineer_is_marked;
-            _protoData.opponent_infantry_3_is_marked =
-                    _data.content.opponent_infantry_3_is_marked;
-            _protoData.opponent_infantry_4_is_marked =
-                    _data.content.opponent_infantry_4_is_marked;
-            _protoData.opponent_sentry_is_marked = _data.content.opponent_sentry_is_marked;
-            _protoData.double_vulnerability_chance =
-                    _data.content.double_vulnerability_chance;
-            _protoData.double_vulnerability_active =
-                    _data.content.double_vulnerability_active;
+            _protoData.stageRemainTime = _data.content.stageRemainTime;
+            _protoData.ally1RobotHP = _data.content.ally1RobotHP;
+            _protoData.ally2RobotHP = _data.content.ally2RobotHP;
+            _protoData.ally3RobotHP = _data.content.ally3RobotHP;
+            _protoData.ally4RobotHP = _data.content.ally4RobotHP;
+            _protoData.ally7RobotHP = _data.content.ally7RobotHP;
+            _protoData.allyOutpostHP = _data.content.allyOutpostHP;
+            _protoData.allyBaseHP = _data.content.allyBaseHP;
+            _protoData.dartRemainingTime = _data.content.dartRemainingTime;
+            _protoData.dartIsAttackTarget = _data.content.dartIsAttackTarget;
+            _protoData.opponentHeroIsMarked = _data.content.opponentHeroIsMarked;
+            _protoData.opponentEngineerIsMarked = _data.content.opponentEngineerIsMarked;
+            _protoData.opponentInfantry3IsMarked = _data.content.opponentInfantry3IsMarked;
+            _protoData.opponentInfantry4IsMarked = _data.content.opponentInfantry4IsMarked;
+            _protoData.opponentSentryIsMarked = _data.content.opponentSentryIsMarked;
+            _protoData.doubleVulnerabilityChance = _data.content.doubleVulnerabilityChance;
+            _protoData.doubleVulnerabilityActive = _data.content.doubleVulnerabilityActive;
         }
     }
 };
-static_assert(sizeof(bool) == 1, "Packet wire format expects 1-byte bool fields.");
 static_assert(RadarTxPacket::LEN == sizeof(RadarTxPacket::Data_u));
 static_assert(RadarTxPacket::LEN == sizeof(RadarTxPacket));
 
 class RadarRxPacket {
 public:
-    static constexpr uint8_t LEN = 100;
-    static constexpr uint8_t ID = 0x5A;
+    static constexpr uint8_t LEN = 52;
+    static constexpr uint8_t ID = 0xB5;
 
     struct ProtoData_s {
-        bool radar_cmd = false;
-        int opponent_hero_position_x = 0;
-        int opponent_hero_position_y = 0;
-        int opponent_engineer_position_x = 0;
-        int opponent_engineer_position_y = 0;
-        int opponent_infantry_3_position_x = 0;
-        int opponent_infantry_3_position_y = 0;
-        int opponent_infantry_4_position_x = 0;
-        int opponent_infantry_4_position_y = 0;
-        int opponent_aerial_position_x = 0;
-        int opponent_aerial_position_y = 0;
-        int opponent_sentry_position_x = 0;
-        int opponent_sentry_position_y = 0;
-        int ally_hero_position_x = 0;
-        int ally_hero_position_y = 0;
-        int ally_engineer_position_x = 0;
-        int ally_engineer_position_y = 0;
-        int ally_infantry_3_position_x = 0;
-        int ally_infantry_3_position_y = 0;
-        int ally_infantry_4_position_x = 0;
-        int ally_infantry_4_position_y = 0;
-        int ally_aerial_position_x = 0;
-        int ally_aerial_position_y = 0;
-        int ally_sentry_position_x = 0;
-        int ally_sentry_position_y = 0;
+        uint8_t radarCmd = 0;
+        uint16_t enemyHeroPositionX = 0;
+        uint16_t enemyHeroPositionY = 0;
+        uint16_t enemyEngineerPositionX = 0;
+        uint16_t enemyEngineerPositionY = 0;
+        uint16_t enemyInfantry3PositionX = 0;
+        uint16_t enemyInfantry3PositionY = 0;
+        uint16_t enemyInfantry4PositionX = 0;
+        uint16_t enemyInfantry4PositionY = 0;
+        uint16_t enemyDronePositionX = 0;
+        uint16_t enemyDronePositionY = 0;
+        uint16_t enemySentryPositionX = 0;
+        uint16_t enemySentryPositionY = 0;
+        uint16_t allyHeroPositionX = 0;
+        uint16_t allyHeroPositionY = 0;
+        uint16_t allyEngineerPositionX = 0;
+        uint16_t allyEngineerPositionY = 0;
+        uint16_t allyInfantry3PositionX = 0;
+        uint16_t allyInfantry3PositionY = 0;
+        uint16_t allyInfantry4PositionX = 0;
+        uint16_t allyInfantry4PositionY = 0;
+        uint16_t allyDronePositionX = 0;
+        uint16_t allyDronePositionY = 0;
+        uint16_t allySentryPositionX = 0;
+        uint16_t allySentryPositionY = 0;
     };
 #pragma pack(push, 1)
     union Data_u {
         Data_u() : bytes{} {}
         struct Data_s {
             uint8_t header;
-            bool radar_cmd;
-            int opponent_hero_position_x;
-            int opponent_hero_position_y;
-            int opponent_engineer_position_x;
-            int opponent_engineer_position_y;
-            int opponent_infantry_3_position_x;
-            int opponent_infantry_3_position_y;
-            int opponent_infantry_4_position_x;
-            int opponent_infantry_4_position_y;
-            int opponent_aerial_position_x;
-            int opponent_aerial_position_y;
-            int opponent_sentry_position_x;
-            int opponent_sentry_position_y;
-            int ally_hero_position_x;
-            int ally_hero_position_y;
-            int ally_engineer_position_x;
-            int ally_engineer_position_y;
-            int ally_infantry_3_position_x;
-            int ally_infantry_3_position_y;
-            int ally_infantry_4_position_x;
-            int ally_infantry_4_position_y;
-            int ally_aerial_position_x;
-            int ally_aerial_position_y;
-            int ally_sentry_position_x;
-            int ally_sentry_position_y;
+            uint8_t radarCmd;
+            uint16_t enemyHeroPositionX;
+            uint16_t enemyHeroPositionY;
+            uint16_t enemyEngineerPositionX;
+            uint16_t enemyEngineerPositionY;
+            uint16_t enemyInfantry3PositionX;
+            uint16_t enemyInfantry3PositionY;
+            uint16_t enemyInfantry4PositionX;
+            uint16_t enemyInfantry4PositionY;
+            uint16_t enemyDronePositionX;
+            uint16_t enemyDronePositionY;
+            uint16_t enemySentryPositionX;
+            uint16_t enemySentryPositionY;
+            uint16_t allyHeroPositionX;
+            uint16_t allyHeroPositionY;
+            uint16_t allyEngineerPositionX;
+            uint16_t allyEngineerPositionY;
+            uint16_t allyInfantry3PositionX;
+            uint16_t allyInfantry3PositionY;
+            uint16_t allyInfantry4PositionX;
+            uint16_t allyInfantry4PositionY;
+            uint16_t allyDronePositionX;
+            uint16_t allyDronePositionY;
+            uint16_t allySentryPositionX;
+            uint16_t allySentryPositionY;
             uint16_t checksum = 0;
         } content;
         uint8_t bytes[LEN];
@@ -189,31 +184,31 @@ public:
     {
         Data_u::Data_s &d = _data.content;
         d.header = ID;
-        d.radar_cmd = _protoData.radar_cmd;
-        d.opponent_hero_position_x = _protoData.opponent_hero_position_x;
-        d.opponent_hero_position_y = _protoData.opponent_hero_position_y;
-        d.opponent_engineer_position_x = _protoData.opponent_engineer_position_x;
-        d.opponent_engineer_position_y = _protoData.opponent_engineer_position_y;
-        d.opponent_infantry_3_position_x = _protoData.opponent_infantry_3_position_x;
-        d.opponent_infantry_3_position_y = _protoData.opponent_infantry_3_position_y;
-        d.opponent_infantry_4_position_x = _protoData.opponent_infantry_4_position_x;
-        d.opponent_infantry_4_position_y = _protoData.opponent_infantry_4_position_y;
-        d.opponent_aerial_position_x = _protoData.opponent_aerial_position_x;
-        d.opponent_aerial_position_y = _protoData.opponent_aerial_position_y;
-        d.opponent_sentry_position_x = _protoData.opponent_sentry_position_x;
-        d.opponent_sentry_position_y = _protoData.opponent_sentry_position_y;
-        d.ally_hero_position_x = _protoData.ally_hero_position_x;
-        d.ally_hero_position_y = _protoData.ally_hero_position_y;
-        d.ally_engineer_position_x = _protoData.ally_engineer_position_x;
-        d.ally_engineer_position_y = _protoData.ally_engineer_position_y;
-        d.ally_infantry_3_position_x = _protoData.ally_infantry_3_position_x;
-        d.ally_infantry_3_position_y = _protoData.ally_infantry_3_position_y;
-        d.ally_infantry_4_position_x = _protoData.ally_infantry_4_position_x;
-        d.ally_infantry_4_position_y = _protoData.ally_infantry_4_position_y;
-        d.ally_aerial_position_x = _protoData.ally_aerial_position_x;
-        d.ally_aerial_position_y = _protoData.ally_aerial_position_y;
-        d.ally_sentry_position_x = _protoData.ally_sentry_position_x;
-        d.ally_sentry_position_y = _protoData.ally_sentry_position_y;
+        d.radarCmd = _protoData.radarCmd;
+        d.enemyHeroPositionX = _protoData.enemyHeroPositionX;
+        d.enemyHeroPositionY = _protoData.enemyHeroPositionY;
+        d.enemyEngineerPositionX = _protoData.enemyEngineerPositionX;
+        d.enemyEngineerPositionY = _protoData.enemyEngineerPositionY;
+        d.enemyInfantry3PositionX = _protoData.enemyInfantry3PositionX;
+        d.enemyInfantry3PositionY = _protoData.enemyInfantry3PositionY;
+        d.enemyInfantry4PositionX = _protoData.enemyInfantry4PositionX;
+        d.enemyInfantry4PositionY = _protoData.enemyInfantry4PositionY;
+        d.enemyDronePositionX = _protoData.enemyDronePositionX;
+        d.enemyDronePositionY = _protoData.enemyDronePositionY;
+        d.enemySentryPositionX = _protoData.enemySentryPositionX;
+        d.enemySentryPositionY = _protoData.enemySentryPositionY;
+        d.allyHeroPositionX = _protoData.allyHeroPositionX;
+        d.allyHeroPositionY = _protoData.allyHeroPositionY;
+        d.allyEngineerPositionX = _protoData.allyEngineerPositionX;
+        d.allyEngineerPositionY = _protoData.allyEngineerPositionY;
+        d.allyInfantry3PositionX = _protoData.allyInfantry3PositionX;
+        d.allyInfantry3PositionY = _protoData.allyInfantry3PositionY;
+        d.allyInfantry4PositionX = _protoData.allyInfantry4PositionX;
+        d.allyInfantry4PositionY = _protoData.allyInfantry4PositionY;
+        d.allyDronePositionX = _protoData.allyDronePositionX;
+        d.allyDronePositionY = _protoData.allyDronePositionY;
+        d.allySentryPositionX = _protoData.allySentryPositionX;
+        d.allySentryPositionY = _protoData.allySentryPositionY;
         d.checksum = Get_CRC16_Check_Sum(_data.bytes, LEN - 2, CRC16_INIT);
     }
 
@@ -226,45 +221,31 @@ public:
     static void decompress(const Data_u &_data, ProtoData_s &_protoData)
     {
         if (validate(_data)) {
-            _protoData.radar_cmd = _data.content.radar_cmd;
-            _protoData.opponent_hero_position_x = _data.content.opponent_hero_position_x;
-            _protoData.opponent_hero_position_y = _data.content.opponent_hero_position_y;
-            _protoData.opponent_engineer_position_x =
-                    _data.content.opponent_engineer_position_x;
-            _protoData.opponent_engineer_position_y =
-                    _data.content.opponent_engineer_position_y;
-            _protoData.opponent_infantry_3_position_x =
-                    _data.content.opponent_infantry_3_position_x;
-            _protoData.opponent_infantry_3_position_y =
-                    _data.content.opponent_infantry_3_position_y;
-            _protoData.opponent_infantry_4_position_x =
-                    _data.content.opponent_infantry_4_position_x;
-            _protoData.opponent_infantry_4_position_y =
-                    _data.content.opponent_infantry_4_position_y;
-            _protoData.opponent_aerial_position_x =
-                    _data.content.opponent_aerial_position_x;
-            _protoData.opponent_aerial_position_y =
-                    _data.content.opponent_aerial_position_y;
-            _protoData.opponent_sentry_position_x =
-                    _data.content.opponent_sentry_position_x;
-            _protoData.opponent_sentry_position_y =
-                    _data.content.opponent_sentry_position_y;
-            _protoData.ally_hero_position_x = _data.content.ally_hero_position_x;
-            _protoData.ally_hero_position_y = _data.content.ally_hero_position_y;
-            _protoData.ally_engineer_position_x = _data.content.ally_engineer_position_x;
-            _protoData.ally_engineer_position_y = _data.content.ally_engineer_position_y;
-            _protoData.ally_infantry_3_position_x =
-                    _data.content.ally_infantry_3_position_x;
-            _protoData.ally_infantry_3_position_y =
-                    _data.content.ally_infantry_3_position_y;
-            _protoData.ally_infantry_4_position_x =
-                    _data.content.ally_infantry_4_position_x;
-            _protoData.ally_infantry_4_position_y =
-                    _data.content.ally_infantry_4_position_y;
-            _protoData.ally_aerial_position_x = _data.content.ally_aerial_position_x;
-            _protoData.ally_aerial_position_y = _data.content.ally_aerial_position_y;
-            _protoData.ally_sentry_position_x = _data.content.ally_sentry_position_x;
-            _protoData.ally_sentry_position_y = _data.content.ally_sentry_position_y;
+            _protoData.radarCmd = _data.content.radarCmd;
+            _protoData.enemyHeroPositionX = _data.content.enemyHeroPositionX;
+            _protoData.enemyHeroPositionY = _data.content.enemyHeroPositionY;
+            _protoData.enemyEngineerPositionX = _data.content.enemyEngineerPositionX;
+            _protoData.enemyEngineerPositionY = _data.content.enemyEngineerPositionY;
+            _protoData.enemyInfantry3PositionX = _data.content.enemyInfantry3PositionX;
+            _protoData.enemyInfantry3PositionY = _data.content.enemyInfantry3PositionY;
+            _protoData.enemyInfantry4PositionX = _data.content.enemyInfantry4PositionX;
+            _protoData.enemyInfantry4PositionY = _data.content.enemyInfantry4PositionY;
+            _protoData.enemyDronePositionX = _data.content.enemyDronePositionX;
+            _protoData.enemyDronePositionY = _data.content.enemyDronePositionY;
+            _protoData.enemySentryPositionX = _data.content.enemySentryPositionX;
+            _protoData.enemySentryPositionY = _data.content.enemySentryPositionY;
+            _protoData.allyHeroPositionX = _data.content.allyHeroPositionX;
+            _protoData.allyHeroPositionY = _data.content.allyHeroPositionY;
+            _protoData.allyEngineerPositionX = _data.content.allyEngineerPositionX;
+            _protoData.allyEngineerPositionY = _data.content.allyEngineerPositionY;
+            _protoData.allyInfantry3PositionX = _data.content.allyInfantry3PositionX;
+            _protoData.allyInfantry3PositionY = _data.content.allyInfantry3PositionY;
+            _protoData.allyInfantry4PositionX = _data.content.allyInfantry4PositionX;
+            _protoData.allyInfantry4PositionY = _data.content.allyInfantry4PositionY;
+            _protoData.allyDronePositionX = _data.content.allyDronePositionX;
+            _protoData.allyDronePositionY = _data.content.allyDronePositionY;
+            _protoData.allySentryPositionX = _data.content.allySentryPositionX;
+            _protoData.allySentryPositionY = _data.content.allySentryPositionY;
         }
     }
 };

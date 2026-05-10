@@ -35,26 +35,16 @@ struct Status_s {
 
 class MTMotor : public IMotor {
 public:
+    enum class ErrorAlertLevel_e : uint8_t {
+        NONE = 0,
+        LEVEL1 = 1,
+        LEVEL2 = 2,
+    };
+
     struct SingleEncoderData_s {
         uint16_t encoder = 0;
         uint16_t encoderRaw = 0;
         uint16_t encoderOffset = 0;
-    };
-
-    struct PidDebugSnapshot_s {
-        float currentKp = 0.0f;
-        float currentKi = 0.0f;
-        float speedKp = 0.0f;
-        float speedKi = 0.0f;
-        float positionKp = 0.0f;
-        float positionKi = 0.0f;
-        float positionKd = 0.0f;
-        uint8_t validMask = 0;
-        bool busy = false;
-        bool done = false;
-        bool failed = false;
-        uint8_t failIndex = 0;
-        uint32_t timestamp = 0;
     };
 
     MTMotor(const char _name[16], InitConfig_s _config);
@@ -71,6 +61,8 @@ public:
     bool motorStop();
     bool resetMotor();
     bool readStatus(MotorStatus_s &_status);
+    bool readErrorState(uint16_t &_errorState);
+    bool requestErrorState();
 
     bool positionControlAsync(int32_t _angleCentiDeg,
                               uint16_t _maxSpeedDps);
@@ -81,8 +73,6 @@ public:
     bool writePIDToRam(PIDIndex_e _index, float _value);
     bool writePIDToRom(PIDIndex_e _index, float _value);
     float pid(PIDIndex_e _index) const;
-    bool requestPidDebugRead();
-    const PidDebugSnapshot_s &pidDebugSnapshot() const;
 
     bool readMultiTurnPosition(int32_t &_position);
     bool requestMultiTurnPosition();
@@ -100,6 +90,9 @@ public:
 
     const MotorStatus_s &motorStatus() const { return motorStatus_; }
     uint8_t runMode() const { return runMode_; }
+    static constexpr double multiTurnAngleRawToDegrees(int32_t _angleRaw);
+    static constexpr ErrorAlertLevel_e classifyErrorState(uint16_t _errorState);
+    static constexpr uint8_t beepCountForAlert(ErrorAlertLevel_e _level);
 
 protected:
     void registerRecvCallback(uint16_t _rxId);
@@ -119,7 +112,9 @@ private:
     bool parse(const uint8_t *_rxBuf);
     void parseStatus2(const uint8_t *_rxBuf);
     void updateKinematicState(float _speedDps, float _angleDeg);
-    void handlePidDebugReadRequest();
+    void updateVelocityState(float _speedDps);
+    void updateSingleTurnPositionState(float _angleDeg);
+    void updateMultiTurnPositionState(float _angleDeg);
 
 
     void disable(std::array<uint8_t, 8> &_txBuf);
@@ -134,8 +129,6 @@ private:
     uint16_t ctrlId_ = 0XFFFF;
 
     std::array<float, 10> pids_{};
-    volatile bool pidDebugReadRequested_ = false;
-    PidDebugSnapshot_s pidDebugSnapshot_{};
     MotorStatus_s motorStatus_{};
     uint8_t runMode_ = 0;
 
@@ -145,5 +138,41 @@ private:
     SingleEncoderData_s singleEncoder_{};
     double multiAngleDeg_ = 0.0;
     double singleAngleDeg_ = 0.0;
+    bool preferMultiTurnAngleFeedback_ = false;
+    bool multiTurnAngleFeedbackReady_ = false;
 };
+
+constexpr double MTMotor::multiTurnAngleRawToDegrees(int32_t _angleRaw)
+{
+    return static_cast<double>(_angleRaw) * 0.01;
+}
+
+constexpr MTMotor::ErrorAlertLevel_e MTMotor::classifyErrorState(uint16_t _errorState)
+{
+    constexpr uint16_t level1Mask =
+            static_cast<uint16_t>(ErrorFlag_e::LOW_VOLTAGE) |
+            static_cast<uint16_t>(ErrorFlag_e::POWER_LIMIT) |
+            static_cast<uint16_t>(ErrorFlag_e::OVER_SPEED);
+    constexpr uint16_t level2Mask =
+            static_cast<uint16_t>(ErrorFlag_e::MOTOR_STALL) |
+            static_cast<uint16_t>(ErrorFlag_e::OVER_VOLTAGE) |
+            static_cast<uint16_t>(ErrorFlag_e::OVER_CURRENT) |
+            static_cast<uint16_t>(ErrorFlag_e::OVER_TEMP) |
+            static_cast<uint16_t>(ErrorFlag_e::MOTOR_TEMP) |
+            static_cast<uint16_t>(ErrorFlag_e::ENCODER_CALIB_ERROR) |
+            static_cast<uint16_t>(ErrorFlag_e::ENCODER_DATA_ERROR);
+
+    if ((_errorState & level2Mask) != 0U) {
+        return ErrorAlertLevel_e::LEVEL2;
+    }
+    if ((_errorState & level1Mask) != 0U) {
+        return ErrorAlertLevel_e::LEVEL1;
+    }
+    return ErrorAlertLevel_e::NONE;
+}
+
+constexpr uint8_t MTMotor::beepCountForAlert(ErrorAlertLevel_e _level)
+{
+    return static_cast<uint8_t>(_level);
+}
 } // namespace PINYMOTOR::MTMOTOR

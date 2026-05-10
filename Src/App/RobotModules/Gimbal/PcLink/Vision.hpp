@@ -5,7 +5,7 @@
 #include "VisionPacketImpl.hpp"
 
 #ifndef GIMBAL_ENABLE_RADAR_LINK
-#define GIMBAL_ENABLE_RADAR_LINK 0
+#define GIMBAL_ENABLE_RADAR_LINK 1
 #endif
 
 #if GIMBAL_ENABLE_RADAR_LINK
@@ -39,7 +39,7 @@ public:
         ONLINE,
     } txState = LinkState_e::OFFLINE;
 
-    explicit PcLink(float _txFreqHz = 10.0f);
+    explicit PcLink(float _txFreqHz = 5.0f);
     bool receiverOnline(float _minFreqHz, uint32_t _timeoutMs = 200U) const;
 
 private:

@@ -174,6 +174,9 @@ struct RadarInfo_s {
     uint8_t radarInfo;
 };
 
+inline constexpr uint16_t RADAR_AUTONOMOUS_CMD_ID = 0x0121;
+inline constexpr uint16_t REFEREE_SERVER_ID = 0x8080;
+
 /* 0x0301 机器人交互数据，30Hz 周期发送 */
 struct RobotInteractionData_s {
     uint16_t dataCmdId;
@@ -181,6 +184,19 @@ struct RobotInteractionData_s {
     uint16_t receiverId;
     uint8_t userData[112];
 };
+
+/* 0x0301 sub cmd 0x0121: radar autonomous decision command */
+struct RadarAutonomousCmd_s {
+    uint8_t radarCmd;
+    uint8_t passwordCmd;
+    uint8_t password1;
+    uint8_t password2;
+    uint8_t password3;
+    uint8_t password4;
+    uint8_t password5;
+    uint8_t password6;
+};
+static_assert(sizeof(RadarAutonomousCmd_s) == 8);
 
 /* 0x0302 自定义控制器数据（向机器人发送），1Hz 周期发送 */
 struct CustomRobotData_s {

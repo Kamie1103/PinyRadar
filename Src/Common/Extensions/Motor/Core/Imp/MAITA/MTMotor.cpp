@@ -12,50 +12,7 @@ using namespace PINYMOTOR;
 using namespace MTMOTOR;
 
 namespace {
-
-constexpr PIDIndex_e PID_DEBUG_INDICES[] = {
-    PIDIndex_e::CURRENT_KP,
-    PIDIndex_e::CURRENT_KI,
-    PIDIndex_e::SPEED_KP,
-    PIDIndex_e::SPEED_KI,
-    PIDIndex_e::POSITION_KP,
-    PIDIndex_e::POSITION_KI,
-    PIDIndex_e::POSITION_KD,
-};
-
-void setPidDebugSnapshotValue(MTMotor::PidDebugSnapshot_s &_snapshot, size_t _slot,
-                              float _value)
-{
-    switch (_slot) {
-    case 0:
-        _snapshot.currentKp = _value;
-        break;
-    case 1:
-        _snapshot.currentKi = _value;
-        break;
-    case 2:
-        _snapshot.speedKp = _value;
-        break;
-    case 3:
-        _snapshot.speedKi = _value;
-        break;
-    case 4:
-        _snapshot.positionKp = _value;
-        break;
-    case 5:
-        _snapshot.positionKi = _value;
-        break;
-    case 6:
-        _snapshot.positionKd = _value;
-        break;
-    default:
-        return;
-    }
-
-    _snapshot.validMask =
-            static_cast<uint8_t>(_snapshot.validMask | static_cast<uint8_t>(1U << _slot));
-}
-
+constexpr uint16_t ACTIVE_ANGLE_REPLY_CYCLE_10MS = 1;
 } // namespace
 
 MTMotor::MTMotor(const char _name[16], InitConfig_s _config)
@@ -93,6 +50,7 @@ void MTMotor::initModel(int32_t _measureMin, int32_t _measureMax,
     overrideStats(_stats);
     registerRecvCallback(regInfo_.model.rxBaseId + regInfo_.offsetId);
     updateCtrlMode();
+    static_cast<void>(setActiveReplyAngle(true, ACTIVE_ANGLE_REPLY_CYCLE_10MS));
 }
 
 void MTMotor::registerRecvCallback(uint16_t _rxId)
@@ -237,7 +195,9 @@ bool MTMotor::parse(const uint8_t *_rxBuf)
                 (static_cast<uint32_t>(_rxBuf[5]) << 8) |
                 (static_cast<uint32_t>(_rxBuf[6]) << 16) |
                 (static_cast<uint32_t>(_rxBuf[7]) << 24));
-        multiAngleDeg_ = static_cast<double>(angleRaw) * 0.01;
+        multiAngleDeg_ = multiTurnAngleRawToDegrees(angleRaw);
+        multiTurnAngleFeedbackReady_ = true;
+        updateMultiTurnPositionState(static_cast<float>(multiAngleDeg_));
         break;
     }
     case Command_e::READ_SINGLE_ANGLE: {
@@ -271,18 +231,30 @@ void MTMotor::parseStatus2(const uint8_t *_rxBuf)
     this->data_.curr = regInfo_.isReverse ? -currentA : currentA;
     this->data_.torq = this->data_.curr * status_.torqueConstantNmPerA;
 
-    updateKinematicState(static_cast<float>(fb.speed), static_cast<float>(fb.pos));
+    updateVelocityState(static_cast<float>(fb.speed));
+    if (!preferMultiTurnAngleFeedback_ || !multiTurnAngleFeedbackReady_) {
+        updateSingleTurnPositionState(static_cast<float>(fb.pos));
+    }
 }
 
 void MTMotor::updateKinematicState(float _speedDps, float _angleDeg)
 {
+    updateVelocityState(_speedDps);
+    updateSingleTurnPositionState(_angleDeg);
+}
+
+void MTMotor::updateVelocityState(float _speedDps)
+{
     const float noumenaVel = deg2rad(_speedDps);
     this->data_.spdRadps = regInfo_.isReverse ? -noumenaVel : noumenaVel;
     this->data_.spdRpm = radps2rpm(this->data_.spdRadps);
+}
 
-    this->data_.rawAng = _angleDeg;
+void MTMotor::updateSingleTurnPositionState(float _angleDeg)
+{
     const float noumenaAng = deg2rad(_angleDeg);
     const float rawAng = regInfo_.isReverse ? -noumenaAng : noumenaAng;
+    this->data_.rawAng = rawAng;
     this->data_.ang = rawAng - this->data_.zeroAng;
     this->data_.singleCirAng = rangeMap(this->data_.ang / this->rr(), -PI, PI);
 
@@ -300,6 +272,22 @@ void MTMotor::updateKinematicState(float _speedDps, float _angleDeg)
 
     this->data_.multipCirAng = this->data_.singleCirAng + (TWO_PI * this->data_.cirNum);
     this->data_.angLast = this->data_.ang;
+}
+
+void MTMotor::updateMultiTurnPositionState(float _angleDeg)
+{
+    const float noumenaAng = deg2rad(_angleDeg);
+    const float rawAng = regInfo_.isReverse ? -noumenaAng : noumenaAng;
+    this->data_.rawAng = rawAng;
+    this->data_.ang = rawAng - this->data_.zeroAng;
+    this->data_.multipCirAng = this->data_.ang / this->rr();
+    this->data_.singleCirAng = rangeMap(this->data_.multipCirAng, -PI, PI);
+    this->data_.cirNum = this->data_.multipCirAng / TWO_PI;
+    this->data_.angLast = this->data_.ang;
+
+    if (this->globalState == GlobalState_e::OFFLINE || this->globalState == GlobalState_e::UNRECOGNIZED) {
+        this->globalState = GlobalState_e::ONLINE;
+    }
 }
 
 
@@ -403,8 +391,6 @@ void MTMotor::torqueCtrl(std::array<uint8_t, 8> &_txBuf,
 
 MotorTypeDef_e MTMotor::update()
 {
-    handlePidDebugReadRequest();
-
     uint8_t rxData[8];
     while (xMessageBufferReceive(rxStream_, rxData, 8, 0) == 8) {
         AUX_.recvCnt++;
@@ -453,6 +439,23 @@ bool MTMotor::readStatus(MotorStatus_s &_status)
 
     _status = motorStatus_;
     return true;
+}
+
+bool MTMotor::readErrorState(uint16_t &_errorState)
+{
+    std::array<uint8_t, 8> tx{};
+    if (!sendCommandAndWait(Command_e::READ_STATUS_1, tx)) {
+        return false;
+    }
+
+    _errorState = motorStatus_.error_state;
+    return true;
+}
+
+bool MTMotor::requestErrorState()
+{
+    std::array<uint8_t, 8> tx{};
+    return sendCommand(Command_e::READ_STATUS_1, tx);
 }
 
 bool MTMotor::positionControlAsync(int32_t _angleCentiDeg,
@@ -545,56 +548,6 @@ float MTMotor::pid(PIDIndex_e _index) const
 {
     const auto idx = static_cast<size_t>(_index);
     return idx < pids_.size() ? pids_[idx] : 0.0f;
-}
-
-bool MTMotor::requestPidDebugRead()
-{
-    taskENTER_CRITICAL();
-    if (pidDebugReadRequested_ || pidDebugSnapshot_.busy) {
-        taskEXIT_CRITICAL();
-        return false;
-    }
-
-    pidDebugReadRequested_ = true;
-    pidDebugSnapshot_ = {};
-    pidDebugSnapshot_.busy = true;
-    pidDebugSnapshot_.timestamp = xTaskGetTickCount();
-    taskEXIT_CRITICAL();
-    return true;
-}
-
-const MTMotor::PidDebugSnapshot_s &MTMotor::pidDebugSnapshot() const
-{
-    return pidDebugSnapshot_;
-}
-
-void MTMotor::handlePidDebugReadRequest()
-{
-    if (!pidDebugReadRequested_) {
-        return;
-    }
-
-    pidDebugReadRequested_ = false;
-    PidDebugSnapshot_s snapshot{};
-    snapshot.busy = true;
-
-    for (size_t i = 0; i < (sizeof(PID_DEBUG_INDICES) / sizeof(PID_DEBUG_INDICES[0])); ++i) {
-        const PIDIndex_e index = PID_DEBUG_INDICES[i];
-        if (!readPID(index)) {
-            snapshot.failed = true;
-            snapshot.failIndex = static_cast<uint8_t>(index);
-            break;
-        }
-        setPidDebugSnapshotValue(snapshot, i, pid(index));
-    }
-
-    snapshot.busy = false;
-    snapshot.done = true;
-    snapshot.timestamp = xTaskGetTickCount();
-
-    taskENTER_CRITICAL();
-    pidDebugSnapshot_ = snapshot;
-    taskEXIT_CRITICAL();
 }
 
 bool MTMotor::readMultiTurnPosition(int32_t &_position)
@@ -692,5 +645,12 @@ bool MTMotor::setActiveReplyAngle(bool _enable, uint16_t _cycle10Ms)
     tx[2] = static_cast<uint8_t>(_enable ? 1 : 0);
     tx[3] = static_cast<uint8_t>(_cycle10Ms);
     tx[4] = static_cast<uint8_t>(_cycle10Ms >> 8);
-    return sendCommand(Command_e::ACTIVE_REPLY, tx);
+    const bool sent = sendCommand(Command_e::ACTIVE_REPLY, tx);
+    if (sent) {
+        preferMultiTurnAngleFeedback_ = _enable;
+        if (!_enable) {
+            multiTurnAngleFeedbackReady_ = false;
+        }
+    }
+    return sent;
 }

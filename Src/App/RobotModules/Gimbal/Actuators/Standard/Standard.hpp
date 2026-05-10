@@ -104,6 +104,9 @@ public:
     Standard();
 
     Vision vision;
+#if GIMBAL_ENABLE_RADAR_LINK
+    PcLink radarLink;
+#endif
 
     PINYMOTOR::IMotor *pitch() const;
     PINYMOTOR::IMotor *yaw() const;
@@ -138,6 +141,7 @@ private:
 
     uint32_t lastControlTick_ = 0;
     bool lastVisionSetzero_ = false;
+    bool lastVisionMotorReset_ = false;
     bool inspectYawToLeft_ = true;
     bool inspectPitchToHigh_ = true;
     VisionTarget_s visionTargetDebug_{};
