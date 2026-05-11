@@ -7,19 +7,20 @@
 #include "FreeRTOS.h"
 #include "queue.h"
 
+#include "GimbalFaultLogger.hpp"
 #include "RMD-X4-36.hpp"
 #include "RMD-X2-7.hpp"
 #include "Bsp_can.hpp"
 
 #include "./State/State.hpp"
 
-#if EXTENSION_REFEREE
-#include "Referee.hpp"
-#endif
-
 using namespace GIMBAL;
 using namespace PINYMOTOR;
 using namespace PINYMOTOR::MTMOTOR;
+
+namespace GIMBAL::DebugData {
+VisionSafetyDebug_s visionSafety{};
+}
 
 namespace {
 
@@ -27,21 +28,12 @@ constexpr float MANUAL_MAX_SPEED_RADPS = 2.0f;
 constexpr float VISION_CTRL_MIN_SPEED_RADPS = 0.1f;
 constexpr float VISION_CTRL_MAX_SPEED_RADPS = 30.0f;
 constexpr uint32_t ERROR_STATE_POLL_INTERVAL_MS = 100U;
-#if GIMBAL_ENABLE_RADAR_LINK && EXTENSION_REFEREE
-constexpr uint32_t RADAR_REFEREE_TX_PERIOD_MS = 200U;
-constexpr uint32_t RADAR_LINK_RX_TIMEOUT_MS = 400U;
-#endif
 
 MotorPidDebug_s syncedPitchPid{};
 MotorPidDebug_s syncedYawPid{};
 bool syncedPitchPidValid = false;
 bool syncedYawPidValid = false;
 uint32_t lastErrorStatePollTick = 0U;
-#if GIMBAL_ENABLE_RADAR_LINK && EXTENSION_REFEREE
-uint32_t lastRadarRefereeTxTick = 0U;
-uint8_t lastRadarCmd = 0U;
-bool radarCmdSent = false;
-#endif
 
 float visionCtrlMaxSpeedRadps()
 {
@@ -218,92 +210,11 @@ void updateGimbalErrorDebug(MTMotor *_pitch, MTMotor *_yaw)
     updateMotorErrorDebug(DebugData::gimbalError.yaw, _yaw, now);
 }
 
-#if GIMBAL_ENABLE_RADAR_LINK && EXTENSION_REFEREE
-REFEREE::MapRobotData_s makeMapRobotData(const PcRxPacket::ProtoData_s &_radar)
+bool tickBefore(uint32_t _now, uint32_t _future)
 {
-    REFEREE::MapRobotData_s map{};
-    map.enemyHeroPositionX = _radar.enemyHeroPositionX;
-    map.enemyHeroPositionY = _radar.enemyHeroPositionY;
-    map.enemyEngineerPositionX = _radar.enemyEngineerPositionX;
-    map.enemyEngineerPositionY = _radar.enemyEngineerPositionY;
-    map.enemyInfantry3PositionX = _radar.enemyInfantry3PositionX;
-    map.enemyInfantry3PositionY = _radar.enemyInfantry3PositionY;
-    map.enemyInfantry4PositionX = _radar.enemyInfantry4PositionX;
-    map.enemyInfantry4PositionY = _radar.enemyInfantry4PositionY;
-    map.enemyDronePositionX = _radar.enemyDronePositionX;
-    map.enemyDronePositionY = _radar.enemyDronePositionY;
-    map.enemySentryPositionX = _radar.enemySentryPositionX;
-    map.enemySentryPositionY = _radar.enemySentryPositionY;
-    map.allyHeroPositionX = _radar.allyHeroPositionX;
-    map.allyHeroPositionY = _radar.allyHeroPositionY;
-    map.allyEngineerPositionX = _radar.allyEngineerPositionX;
-    map.allyEngineerPositionY = _radar.allyEngineerPositionY;
-    map.allyInfantry3PositionX = _radar.allyInfantry3PositionX;
-    map.allyInfantry3PositionY = _radar.allyInfantry3PositionY;
-    map.allyInfantry4PositionX = _radar.allyInfantry4PositionX;
-    map.allyInfantry4PositionY = _radar.allyInfantry4PositionY;
-    map.allyDronePositionX = _radar.allyDronePositionX;
-    map.allyDronePositionY = _radar.allyDronePositionY;
-    map.allySentryPositionX = _radar.allySentryPositionX;
-    map.allySentryPositionY = _radar.allySentryPositionY;
-    return map;
+    return _future != 0U &&
+           static_cast<int32_t>(_future - _now) > 0;
 }
-
-REFEREE::RadarAutonomousCmd_s makeRadarAutonomousCmd(const PcRxPacket::ProtoData_s &_radar)
-{
-    REFEREE::RadarAutonomousCmd_s cmd{};
-    cmd.radarCmd = _radar.radarCmd;
-    return cmd;
-}
-
-REFEREE::RobotInteractionData_s makeRadarInteractionData(uint16_t _senderId,
-                                                         const REFEREE::RadarAutonomousCmd_s &_cmd)
-{
-    REFEREE::RobotInteractionData_s interaction{};
-    interaction.dataCmdId = REFEREE::RADAR_AUTONOMOUS_CMD_ID;
-    interaction.senderId = _senderId;
-    interaction.receiverId = REFEREE::REFEREE_SERVER_ID;
-    std::memcpy(interaction.userData, &_cmd, sizeof(_cmd));
-    return interaction;
-}
-
-void forwardRadarToReferee(PcLink &_radarLink)
-{
-    const uint32_t now = xTaskGetTickCount();
-    if ((now - lastRadarRefereeTxTick) < pdMS_TO_TICKS(RADAR_REFEREE_TX_PERIOD_MS)) {
-        return;
-    }
-    if (!_radarLink.onlineWithin(RADAR_LINK_RX_TIMEOUT_MS) || !referee) {
-        return;
-    }
-
-    const auto &radar = _radarLink.data();
-    const uint16_t senderId = referee->receiver.getRefereeData().gameRobotStatus.robotId;
-    if (senderId == 0U) {
-        return;
-    }
-
-    if (!radarCmdSent || radar.radarCmd != lastRadarCmd) {
-        const auto cmd = makeRadarAutonomousCmd(radar);
-        auto interaction = makeRadarInteractionData(senderId, cmd);
-        const uint16_t dataLen = static_cast<uint16_t>(
-                offsetof(REFEREE::RobotInteractionData_s, userData) + sizeof(cmd));
-        static_cast<void>(referee->transmitter.sendData(
-                static_cast<uint16_t>(REFEREE::CmdId_e::ROBOT_INTERACTION_DATA),
-                reinterpret_cast<uint8_t *>(&interaction), dataLen));
-        lastRadarCmd = radar.radarCmd;
-        radarCmdSent = true;
-        lastRadarRefereeTxTick = now;
-        return;
-    }
-
-    auto map = makeMapRobotData(radar);
-    static_cast<void>(referee->transmitter.sendData(
-            static_cast<uint16_t>(REFEREE::CmdId_e::RADAR_TARGET_POSITIONX),
-            reinterpret_cast<uint8_t *>(&map), sizeof(map)));
-    lastRadarRefereeTxTick = now;
-}
-#endif
 
 } // namespace
 
@@ -373,6 +284,62 @@ void Standard::refreshDebugMotorData() const
     }
 }
 
+void Standard::noteFaultEvent(uint32_t _reasonFlags)
+{
+    pendingFaultEvents_ |= _reasonFlags;
+}
+
+uint32_t Standard::consumeFaultEvents()
+{
+    const uint32_t flags = pendingFaultEvents_;
+    pendingFaultEvents_ = 0U;
+    return flags;
+}
+
+void Standard::recordFaultSnapshot(uint32_t _reasonFlags)
+{
+    const auto &pcCtrl = vision.data();
+    GimbalFaultRuntime_s runtime{};
+    runtime.tick = xTaskGetTickCount();
+    runtime.pcTimestamp = pcCtrl.timestamp;
+    runtime.pcYawDeg = pcCtrl.yaw;
+    runtime.pcPitchDeg = pcCtrl.pitch;
+    runtime.pcEnable = pcCtrl.enable;
+    runtime.pcSetzero = pcCtrl.setzero;
+    runtime.pcMotorReset = pcCtrl.motorReset;
+    runtime.targetYawRad = targetYawRad_;
+    runtime.targetPitchRad = targetPitchRad_;
+    runtime.controlState = static_cast<uint8_t>(controlStateCmd_);
+    runtime.visionRxDropCount = vision.dropCount();
+
+    if (motors_.yaw != nullptr) {
+        const auto &data = motors_.yaw->data();
+        runtime.measuredYawRad = data.multipCirAng;
+        runtime.yawVelocityRadps = data.spdRadps;
+        runtime.yawCurrentA = data.curr;
+        runtime.yawTemperatureC = data.tempture;
+        runtime.yawErrorState = motors_.yaw->motorStatus().error_state;
+        runtime.yawTxFailCount = motors_.yaw->txFailCount();
+    }
+    if (motors_.pitch != nullptr) {
+        const auto &data = motors_.pitch->data();
+        runtime.measuredPitchRad = data.multipCirAng;
+        runtime.pitchVelocityRadps = data.spdRadps;
+        runtime.pitchCurrentA = data.curr;
+        runtime.pitchTemperatureC = data.tempture;
+        runtime.pitchErrorState = motors_.pitch->motorStatus().error_state;
+        runtime.pitchTxFailCount = motors_.pitch->txFailCount();
+    }
+
+    const auto canStats = Can::instance().stats(reinterpret_cast<canHandle *>(&HCAN2));
+    runtime.canTxFailCount = canStats.txFailCount;
+    runtime.canBusOffCount = canStats.busOffCount;
+    runtime.canErrorStatusCount = canStats.errorStatusCount;
+    runtime.lastCanErrorStatus = canStats.lastErrorStatus;
+
+    GimbalFaultLogger::instance().observe(runtime, _reasonFlags);
+}
+
 void Standard::pullControlState(void *_param)
 {
     if (DebugData::overrideStateEnable) {
@@ -418,6 +385,7 @@ void Standard::applyVisionControl()
     }
 
     const auto &pcCtrl = vision.data();
+    const uint32_t now = xTaskGetTickCount();
 
     const bool receiverRecent = vision.onlineWithin(VISION_RX_TIMEOUT_MS);
     const FSMState_e visionState =
@@ -425,34 +393,325 @@ void Standard::applyVisionControl()
     if (!receiverRecent) {
         controlStateCmd_ = FSMState_e::STOP;
         lastVisionSetzero_ = false;
+        lastVisionMotorReset_ = false;
+        visionSafetyTargetValid_ = false;
+        setzeroDebounceActive_ = false;
+        motorResetDebounceActive_ = false;
+        setzeroCommandLatched_ = false;
+        motorResetCommandLatched_ = false;
         return;
     }
 
-    if (pcCtrl.setzero != 0U) {
-        controlStateCmd_ = FSMState_e::STOP;
-        if (!lastVisionSetzero_) {
-            stop();
-            if (motors_.yaw != nullptr) {
-                static_cast<void>(motors_.yaw->setCurrentAsEncoderZero());
-                targetYawRad_ = motors_.yaw->pos();
-            }
-            if (motors_.pitch != nullptr) {
-                static_cast<void>(motors_.pitch->setCurrentAsEncoderZero());
-                targetPitchRad_ = motors_.pitch->pos();
-            }
-        }
-        lastVisionSetzero_ = true;
+    if (!applyVisionSafety(pcCtrl, now)) {
         return;
     }
-    lastVisionSetzero_ = false;
 
     controlStateCmd_ = visionState;
     if (controlStateCmd_ != FSMState_e::AUTO) {
+        visionSafetyTargetValid_ = false;
         return;
     }
 
-    targetYawRad_ = degreesToRadians(pcCtrl.yaw);
-    targetPitchRad_ = degreesToRadians(pcCtrl.pitch);
+    const VisionTargetCommand_s target = resolveVisionTargetCommand(
+            pcCtrl.yaw, pcCtrl.pitch, YAW_LIMIT_RIGHT_RAD,
+            YAW_LIMIT_LEFT_RAD, PITCH_LIMIT_MIN_RAD, PITCH_LIMIT_MAX_RAD);
+    if (target.rejected) {
+        if ((target.reasonFlags & VISION_TARGET_REASON_NON_FINITE) != 0U) {
+            noteFaultEvent(GIMBAL_FAULT_REASON_VISION_NON_FINITE);
+        }
+        controlStateCmd_ = FSMState_e::STOP;
+        return;
+    }
+
+    DebugData::visionSafety.rawYawRad = target.yawRad;
+    DebugData::visionSafety.rawPitchRad = target.pitchRad;
+
+    if ((target.reasonFlags & VISION_TARGET_REASON_CLAMPED) != 0U) {
+        noteFaultEvent(GIMBAL_FAULT_REASON_VISION_TARGET_CLAMPED);
+    }
+
+    const GimbalFeedback_s feedback = gimbalFeedback();
+    if (!visionSafetyTargetValid_) {
+        targetYawRad_ = feedback.yawRad;
+        targetPitchRad_ = feedback.pitchRad;
+        visionSafetyTargetValid_ = true;
+        lastVisionSafetyTick_ = now;
+    }
+
+    const uint32_t elapsedTicks = now - lastVisionSafetyTick_;
+    const float dtSec = static_cast<float>(elapsedTicks) / 1000.0f;
+    const float maxYawStep = VISION_SAFETY_YAW_MAX_SLEW_RADPS * dtSec;
+    const float maxPitchStep = VISION_SAFETY_PITCH_MAX_SLEW_RADPS * dtSec;
+    bool yawLimited = false;
+    bool pitchLimited = false;
+
+    targetYawRad_ = slewLimitTarget(targetYawRad_, target.yawRad, maxYawStep,
+                                    yawLimited);
+    targetPitchRad_ = slewLimitTarget(targetPitchRad_, target.pitchRad,
+                                      maxPitchStep, pitchLimited);
+    lastVisionSafetyTick_ = now;
+
+    DebugData::visionSafety.maxYawStepRad = maxYawStep;
+    DebugData::visionSafety.maxPitchStepRad = maxPitchStep;
+    DebugData::visionSafety.limitedYawRad = targetYawRad_;
+    DebugData::visionSafety.limitedPitchRad = targetPitchRad_;
+    DebugData::visionSafety.targetLimited = yawLimited || pitchLimited;
+
+    if (yawLimited || pitchLimited) {
+        DebugData::visionSafety.lastReasonFlags |=
+                GIMBAL_FAULT_REASON_VISION_TARGET_SLEW_LIMITED;
+        if (!targetSlewLimitLatched_) {
+            ++DebugData::visionSafety.targetSlewLimitedCount;
+            noteFaultEvent(GIMBAL_FAULT_REASON_VISION_TARGET_SLEW_LIMITED);
+        }
+        targetSlewLimitLatched_ = true;
+    } else {
+        targetSlewLimitLatched_ = false;
+    }
+}
+
+bool Standard::applyVisionSafety(const VisionRxPacket::ProtoData_s &_pcCtrl,
+                                 uint32_t _now)
+{
+    auto &debug = DebugData::visionSafety;
+    debug.lastUpdateTick = _now;
+    debug.lastReasonFlags = GIMBAL_FAULT_REASON_NONE;
+    debug.commandCooldownActive = visionCommandCooldownActive(_now);
+    debug.cooldownUntilTick = visionCommandCooldownUntilTick_;
+
+    if (stopOnMotorError()) {
+        controlStateCmd_ = FSMState_e::STOP;
+        visionSafetyTargetValid_ = false;
+        return false;
+    }
+
+    if (!updateVisionTimestampSafety(_pcCtrl, _now)) {
+        controlStateCmd_ = FSMState_e::STOP;
+        visionSafetyTargetValid_ = false;
+        return false;
+    }
+
+    if (handleVisionMotorResetCommand(_pcCtrl, _now)) {
+        controlStateCmd_ = FSMState_e::STOP;
+        visionSafetyTargetValid_ = false;
+        return false;
+    }
+
+    if (handleVisionSetzeroCommand(_pcCtrl, _now)) {
+        controlStateCmd_ = FSMState_e::STOP;
+        visionSafetyTargetValid_ = false;
+        return false;
+    }
+
+    if (debug.commandCooldownActive) {
+        debug.lastReasonFlags |= GIMBAL_FAULT_REASON_VISION_COMMAND_COOLDOWN;
+        if (!commandCooldownLatched_) {
+            ++debug.commandCooldownCount;
+            noteFaultEvent(GIMBAL_FAULT_REASON_VISION_COMMAND_COOLDOWN);
+        }
+        commandCooldownLatched_ = true;
+        controlStateCmd_ = FSMState_e::STOP;
+        visionSafetyTargetValid_ = false;
+        return false;
+    }
+    commandCooldownLatched_ = false;
+
+    return true;
+}
+
+bool Standard::updateVisionTimestampSafety(
+        const VisionRxPacket::ProtoData_s &_pcCtrl, uint32_t _now)
+{
+    auto &debug = DebugData::visionSafety;
+    const uint32_t rxTick = vision.lastReceiveTick();
+    debug.lastVisionRxTick = rxTick;
+    debug.lastPcTimestamp = _pcCtrl.timestamp;
+
+    if (rxTick == 0U || rxTick == lastVisionRxTick_) {
+        debug.timestampOk = true;
+        return true;
+    }
+
+    bool timestampOk = true;
+    if (lastVisionRxTick_ != 0U) {
+        if (_pcCtrl.timestamp < lastVisionPcTimestamp_) {
+            timestampOk = false;
+        } else if (_pcCtrl.timestamp == lastVisionPcTimestamp_) {
+            ++timestampRepeatFrames_;
+            if (timestampRepeatFrames_ > VISION_TIMESTAMP_REPEAT_LIMIT) {
+                timestampOk = false;
+            }
+        } else {
+            timestampRepeatFrames_ = 0U;
+        }
+    }
+
+    lastVisionRxTick_ = rxTick;
+    lastVisionPcTimestamp_ = _pcCtrl.timestamp;
+    debug.timestampRepeatFrames = timestampRepeatFrames_;
+    debug.timestampOk = timestampOk;
+
+    if (!timestampOk) {
+        debug.lastReasonFlags |= GIMBAL_FAULT_REASON_VISION_TIMESTAMP_ANOMALY;
+        if (!timestampAnomalyLatched_) {
+            ++debug.timestampAnomalyCount;
+            noteFaultEvent(GIMBAL_FAULT_REASON_VISION_TIMESTAMP_ANOMALY);
+        }
+        timestampAnomalyLatched_ = true;
+        return false;
+    }
+
+    timestampAnomalyLatched_ = false;
+    (void)_now;
+    return true;
+}
+
+bool Standard::handleVisionSetzeroCommand(
+        const VisionRxPacket::ProtoData_s &_pcCtrl, uint32_t _now)
+{
+    auto &debug = DebugData::visionSafety;
+    const bool requested = _pcCtrl.setzero != 0U;
+    debug.setzeroDebouncing = false;
+
+    if (!requested) {
+        lastVisionSetzero_ = false;
+        setzeroCommandLatched_ = false;
+        setzeroDebounceActive_ = false;
+        return false;
+    }
+
+    controlStateCmd_ = FSMState_e::STOP;
+    if (setzeroCommandLatched_) {
+        return true;
+    }
+
+    if (!setzeroDebounceActive_) {
+        setzeroDebounceActive_ = true;
+        setzeroDebounceStartTick_ = _now;
+        ++debug.setzeroDebounceCount;
+        debug.lastReasonFlags |= GIMBAL_FAULT_REASON_VISION_SETZERO_DEBOUNCE;
+        noteFaultEvent(GIMBAL_FAULT_REASON_VISION_SETZERO_DEBOUNCE);
+        return true;
+    }
+
+    debug.setzeroDebouncing =
+            (_now - setzeroDebounceStartTick_) <
+            pdMS_TO_TICKS(VISION_SETZERO_DEBOUNCE_MS);
+    if (debug.setzeroDebouncing) {
+        return true;
+    }
+
+    setzeroCommandLatched_ = true;
+    lastVisionSetzero_ = true;
+    setzeroDebounceActive_ = false;
+    ++debug.setzeroExecuteCount;
+    noteFaultEvent(GIMBAL_FAULT_REASON_VISION_SETZERO);
+    stop();
+    if (motors_.yaw != nullptr) {
+        static_cast<void>(motors_.yaw->setCurrentAsEncoderZero());
+        targetYawRad_ = motors_.yaw->pos();
+    }
+    if (motors_.pitch != nullptr) {
+        static_cast<void>(motors_.pitch->setCurrentAsEncoderZero());
+        targetPitchRad_ = motors_.pitch->pos();
+    }
+    visionCommandCooldownUntilTick_ =
+            _now + pdMS_TO_TICKS(VISION_COMMAND_COOLDOWN_MS);
+    debug.cooldownUntilTick = visionCommandCooldownUntilTick_;
+    return true;
+}
+
+bool Standard::handleVisionMotorResetCommand(
+        const VisionRxPacket::ProtoData_s &_pcCtrl, uint32_t _now)
+{
+    auto &debug = DebugData::visionSafety;
+    const bool requested = _pcCtrl.motorReset != 0U;
+    debug.motorResetDebouncing = false;
+
+    if (!requested) {
+        lastVisionMotorReset_ = false;
+        motorResetCommandLatched_ = false;
+        motorResetDebounceActive_ = false;
+        return false;
+    }
+
+    controlStateCmd_ = FSMState_e::STOP;
+    if (motorResetCommandLatched_) {
+        return true;
+    }
+
+    if (!motorResetDebounceActive_) {
+        motorResetDebounceActive_ = true;
+        motorResetDebounceStartTick_ = _now;
+        ++debug.motorResetDebounceCount;
+        debug.lastReasonFlags |=
+                GIMBAL_FAULT_REASON_VISION_MOTOR_RESET_DEBOUNCE;
+        noteFaultEvent(GIMBAL_FAULT_REASON_VISION_MOTOR_RESET_DEBOUNCE);
+        return true;
+    }
+
+    debug.motorResetDebouncing =
+            (_now - motorResetDebounceStartTick_) <
+            pdMS_TO_TICKS(VISION_MOTOR_RESET_DEBOUNCE_MS);
+    if (debug.motorResetDebouncing) {
+        return true;
+    }
+
+    motorResetCommandLatched_ = true;
+    lastVisionMotorReset_ = true;
+    motorResetDebounceActive_ = false;
+    ++debug.motorResetExecuteCount;
+    noteFaultEvent(GIMBAL_FAULT_REASON_VISION_MOTOR_RESET);
+    resetMotor(motors_.yaw);
+    resetMotor(motors_.pitch);
+    visionCommandCooldownUntilTick_ =
+            _now + pdMS_TO_TICKS(VISION_COMMAND_COOLDOWN_MS);
+    debug.cooldownUntilTick = visionCommandCooldownUntilTick_;
+    return true;
+}
+
+bool Standard::visionCommandCooldownActive(uint32_t _now) const
+{
+    return tickBefore(_now, visionCommandCooldownUntilTick_);
+}
+
+bool Standard::stopOnMotorError()
+{
+    auto &debug = DebugData::visionSafety;
+    const uint16_t yawError = motors_.yaw != nullptr ?
+                                      motors_.yaw->motorStatus().error_state :
+                                      0U;
+    const uint16_t pitchError = motors_.pitch != nullptr ?
+                                        motors_.pitch->motorStatus().error_state :
+                                        0U;
+    debug.yawErrorState = yawError;
+    debug.pitchErrorState = pitchError;
+
+    if (yawError == 0U && pitchError == 0U) {
+        motorErrorStopLatched_ = false;
+        return false;
+    }
+
+    debug.lastReasonFlags |= GIMBAL_FAULT_REASON_MOTOR_ERROR_STOP;
+    if (!motorErrorStopLatched_) {
+        ++debug.motorErrorStopCount;
+        noteFaultEvent(GIMBAL_FAULT_REASON_MOTOR_ERROR_STOP);
+    }
+    motorErrorStopLatched_ = true;
+    stop();
+    return true;
+}
+
+float Standard::slewLimitTarget(float _current, float _target, float _maxStep,
+                                bool &_limited) const
+{
+    const float delta = _target - _current;
+    if (_maxStep <= 0.0f || std::fabs(delta) <= _maxStep) {
+        return _target;
+    }
+
+    _limited = true;
+    return _current + std::copysign(_maxStep, delta);
 }
 
 void Standard::resolveVisionTargets()
@@ -624,29 +883,22 @@ void Standard::update(void *_param)
 {
     updateGimbalErrorDebug(motors_.pitch, motors_.yaw);
 
-    if (consumeVisionMotorResetRequest(vision.onlineWithin(VISION_RX_TIMEOUT_MS),
-                                       vision.data().motorReset,
-                                       lastVisionMotorReset_)) {
-        resetMotor(motors_.yaw);
-        resetMotor(motors_.pitch);
-        refreshDebugMotorData();
-        updateVisionFeedback();
-        return;
-    }
-
     const bool yawResetRequested =
             resetRequestedMotor(DebugData::yawMotorResetRequest, motors_.yaw);
     const bool pitchResetRequested =
             resetRequestedMotor(DebugData::pitchMotorResetRequest, motors_.pitch);
     if (yawResetRequested || pitchResetRequested) {
+        noteFaultEvent(GIMBAL_FAULT_REASON_VISION_MOTOR_RESET);
         refreshDebugMotorData();
         updateVisionFeedback();
+        recordFaultSnapshot(consumeFaultEvents());
         return;
     }
 
     if (syncChangedPidToRam(motors_.pitch, motors_.yaw)) {
         refreshDebugMotorData();
         updateVisionFeedback();
+        recordFaultSnapshot(consumeFaultEvents());
         return;
     }
 
@@ -654,10 +906,8 @@ void Standard::update(void *_param)
     pullControlState(_param);
     applyVisionControl();
     updateVisionFeedback();
-#if GIMBAL_ENABLE_RADAR_LINK && EXTENSION_REFEREE
-    forwardRadarToReferee(radarLink);
-#endif
     this->stateFactory_.update();
+    recordFaultSnapshot(consumeFaultEvents());
 }
 
 PINYMOTOR::IMotor *Standard::pitch() const { return motors_.pitch; }

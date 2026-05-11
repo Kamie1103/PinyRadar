@@ -1,7 +1,9 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <cmath>
 
 #include "Crc.hpp"
 #include "Projdefs.hpp"
@@ -124,6 +126,19 @@ namespace GIMBAL {
 inline constexpr float VISION_DEG_TO_RAD = 0.017453292519943295769f;
 inline constexpr float VISION_RAD_TO_DEG = 57.295779513082320876f;
 
+inline constexpr uint32_t VISION_TARGET_REASON_NONE = 0U;
+inline constexpr uint32_t VISION_TARGET_REASON_NON_FINITE = 1U << 0U;
+inline constexpr uint32_t VISION_TARGET_REASON_CLAMPED = 1U << 1U;
+
+struct VisionTargetCommand_s {
+    bool accepted = false;
+    bool rejected = true;
+    bool clamped = false;
+    uint32_t reasonFlags = VISION_TARGET_REASON_NONE;
+    float yawRad = 0.0f;
+    float pitchRad = 0.0f;
+};
+
 inline constexpr float degreesToRadians(float _deg)
 {
     return _deg * VISION_DEG_TO_RAD;
@@ -132,6 +147,39 @@ inline constexpr float degreesToRadians(float _deg)
 inline constexpr float radiansToDegrees(float _rad)
 {
     return _rad * VISION_RAD_TO_DEG;
+}
+
+inline VisionTargetCommand_s resolveVisionTargetCommand(float _yawDeg,
+                                                        float _pitchDeg,
+                                                        float _yawMinRad,
+                                                        float _yawMaxRad,
+                                                        float _pitchMinRad,
+                                                        float _pitchMaxRad)
+{
+    VisionTargetCommand_s result{};
+
+    if (!std::isfinite(_yawDeg) || !std::isfinite(_pitchDeg)) {
+        result.reasonFlags |= VISION_TARGET_REASON_NON_FINITE;
+        return result;
+    }
+
+    const float yawRad = degreesToRadians(_yawDeg);
+    const float pitchRad = degreesToRadians(_pitchDeg);
+    const float yawLower = std::min(_yawMinRad, _yawMaxRad);
+    const float yawUpper = std::max(_yawMinRad, _yawMaxRad);
+    const float pitchLower = std::min(_pitchMinRad, _pitchMaxRad);
+    const float pitchUpper = std::max(_pitchMinRad, _pitchMaxRad);
+
+    result.yawRad = std::clamp(yawRad, yawLower, yawUpper);
+    result.pitchRad = std::clamp(pitchRad, pitchLower, pitchUpper);
+    result.clamped = result.yawRad != yawRad || result.pitchRad != pitchRad;
+    if (result.clamped) {
+        result.reasonFlags |= VISION_TARGET_REASON_CLAMPED;
+    }
+
+    result.accepted = true;
+    result.rejected = false;
+    return result;
 }
 
 inline bool consumeVisionMotorResetRequest(bool _receiverRecent,
@@ -148,41 +196,6 @@ inline bool consumeVisionMotorResetRequest(bool _receiverRecent,
     _lastMotorReset = requested;
     return triggered;
 }
-
-template <typename PacketT> class PacketStreamAssembler {
-public:
-    using Data = typename PacketT::Data_u;
-
-    bool push(uint8_t _byte, Data &_frame)
-    {
-        lastRejected_ = false;
-        if (offset_ == 0U && _byte != PacketT::ID) {
-            return false;
-        }
-
-        buffer_.bytes[offset_++] = _byte;
-        if (offset_ < PacketT::LEN) {
-            return false;
-        }
-
-        const bool valid = PacketT::validate(buffer_);
-        if (valid) {
-            std::memcpy(_frame.bytes, buffer_.bytes, PacketT::LEN);
-        } else {
-            lastRejected_ = true;
-        }
-        reset();
-        return valid;
-    }
-
-    void reset() { offset_ = 0U; }
-    bool lastRejected() const { return lastRejected_; }
-
-private:
-    Data buffer_{};
-    uint16_t offset_ = 0U;
-    bool lastRejected_ = false;
-};
 
 struct VisionTarget_s {
     bool online = false;

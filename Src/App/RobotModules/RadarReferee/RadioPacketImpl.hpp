@@ -310,3 +310,9 @@ static_assert(sizeof(RadioInfoWaveRxPacket::ProtoData_s) ==
 static_assert(RadioInfoWaveRxPacket::LEN ==
               sizeof(RadioInfoWaveRxPacket::Data_u));
 static_assert(RadioInfoWaveRxPacket::LEN == sizeof(RadioInfoWaveRxPacket));
+
+namespace RADAR_REFEREE::DebugData {
+extern RadioModeTxPacket::ProtoData_s radioModeTx;
+extern RadioJammingKeyRxPacket::ProtoData_s radioJammingKeyRx;
+extern RadioInfoWaveRxPacket::ProtoData_s radioInfoWaveRx;
+} // namespace RADAR_REFEREE::DebugData

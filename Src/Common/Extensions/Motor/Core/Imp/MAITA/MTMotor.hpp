@@ -90,6 +90,8 @@ public:
 
     const MotorStatus_s &motorStatus() const { return motorStatus_; }
     uint8_t runMode() const { return runMode_; }
+    uint32_t txFailCount() const { return txFailCount_; }
+    uint32_t lastTxStatus() const { return lastTxStatus_; }
     static constexpr double multiTurnAngleRawToDegrees(int32_t _angleRaw);
     static constexpr ErrorAlertLevel_e classifyErrorState(uint16_t _errorState);
     static constexpr uint8_t beepCountForAlert(ErrorAlertLevel_e _level);
@@ -131,6 +133,8 @@ private:
     std::array<float, 10> pids_{};
     MotorStatus_s motorStatus_{};
     uint8_t runMode_ = 0;
+    uint32_t txFailCount_ = 0U;
+    uint32_t lastTxStatus_ = 0U;
 
     int32_t multiPosition_ = 0;
     int32_t rawPosition_ = 0;

@@ -81,9 +81,77 @@ void Can::unregisterCallback(canHandle *_hcan, uint32_t _stdid)
     }
 }
 
+Can::Stats_s *Can::mutableStats(canHandle *_hcan)
+{
+    if (_hcan == &HCAN1) {
+        return &stats1_;
+    }
+    if (_hcan == &HCAN2) {
+        return &stats2_;
+    }
+#if SOC_CAN_NUM == 3
+    if (_hcan == &HCAN3) {
+        return &stats3_;
+    }
+#endif
+    return nullptr;
+}
+
+const Can::Stats_s *Can::constStats(canHandle *_hcan) const
+{
+    if (_hcan == &HCAN1) {
+        return &stats1_;
+    }
+    if (_hcan == &HCAN2) {
+        return &stats2_;
+    }
+#if SOC_CAN_NUM == 3
+    if (_hcan == &HCAN3) {
+        return &stats3_;
+    }
+#endif
+    return nullptr;
+}
+
+Can::Stats_s Can::stats(canHandle *_hcan) const
+{
+    const Stats_s *stats = constStats(_hcan);
+    return stats != nullptr ? *stats : Stats_s{};
+}
+
+void Can::recordErrorStatus(canHandle *_hcan, uint32_t _errorStatus)
+{
+    Stats_s *stats = mutableStats(_hcan);
+    if (stats == nullptr) {
+        return;
+    }
+    ++stats->errorStatusCount;
+    stats->lastErrorStatus = _errorStatus;
+#if defined(SOC_FDCAN)
+    if ((_errorStatus & FDCAN_IT_BUS_OFF) != RESET) {
+        ++stats->busOffCount;
+    }
+#elif defined(SOC_CAN)
+    if ((_errorStatus & HAL_CAN_ERROR_BOF) != RESET) {
+        ++stats->busOffCount;
+    }
+#endif
+}
+
 #if defined(SOC_FDCAN)
 
 #define DLC(n) FDCAN_DLC_BYTES_##n
+
+constexpr uint32_t FDCAN_ERROR_NOTIFY_MASK =
+        FDCAN_IT_RAM_ACCESS_FAILURE |
+        FDCAN_IT_ERROR_LOGGING_OVERFLOW |
+        FDCAN_IT_RAM_WATCHDOG |
+        FDCAN_IT_ARB_PROTOCOL_ERROR |
+        FDCAN_IT_DATA_PROTOCOL_ERROR |
+        FDCAN_IT_RESERVED_ADDRESS_ACCESS |
+        FDCAN_IT_ERROR_PASSIVE |
+        FDCAN_IT_ERROR_WARNING |
+        FDCAN_IT_BUS_OFF;
 
 struct DlcTable_s {
     uint8_t dlc;
@@ -134,7 +202,7 @@ HAL_StatusTypeDef Can::initSelf(canHandle *_hcan, uint32_t _fifo)
                                           FDCAN_REJECT,         // 拒绝所有不匹配的扩展ID数据帧
                                           FDCAN_FILTER_REMOTE,  //过滤掉所有标准ID远程帧
                                           FDCAN_FILTER_REMOTE); //过滤掉所有扩展ID远程帧
-    HAL_FDCAN_ActivateNotification(_hcan, FDCAN_IT_BUS_OFF, 0);
+    HAL_FDCAN_ActivateNotification(_hcan, FDCAN_ERROR_NOTIFY_MASK, 0);
     result = HAL_FDCAN_Start(_hcan);
     return result;
 }
@@ -153,6 +221,11 @@ HAL_StatusTypeDef Can::transmitData(canHandle *_hcan, uint16_t _stdid, uint8_t *
     txHeader.TxEventFifoControl = FDCAN_NO_TX_EVENTS;
     txHeader.MessageMarker = 0;
     result = HAL_FDCAN_AddMessageToTxFifoQ(_hcan, &txHeader, _tx_data);
+    if (result != HAL_OK) {
+        if (Stats_s *stats = mutableStats(_hcan); stats != nullptr) {
+            ++stats->txFailCount;
+        }
+    }
     return result;
 }
 
@@ -171,13 +244,25 @@ HAL_StatusTypeDef Can::transmitBrsData(canHandle *_hcan, uint16_t _stdid, uint8_
         txHeader.TxEventFifoControl = FDCAN_NO_TX_EVENTS;
         txHeader.MessageMarker = 0;
         result = HAL_FDCAN_AddMessageToTxFifoQ(_hcan, &txHeader, _tx_data);
+        if (result != HAL_OK) {
+            if (Stats_s *stats = mutableStats(_hcan); stats != nullptr) {
+                ++stats->txFailCount;
+            }
+        }
         return result;
     } else {
         uint32_t txFifoRequest = HAL_FDCAN_GetLatestTxFifoQRequestBuffer(_hcan);
         if (HAL_FDCAN_IsTxBufferMessagePending(_hcan, txFifoRequest)) {
+            if (Stats_s *stats = mutableStats(_hcan); stats != nullptr) {
+                ++stats->txFailCount;
+            }
             return HAL_FDCAN_AbortTxRequest(_hcan, txFifoRequest);
-        } else
+        } else {
+            if (Stats_s *stats = mutableStats(_hcan); stats != nullptr) {
+                ++stats->txFailCount;
+            }
             return HAL_ERROR;
+        }
     }
 }
 
@@ -240,6 +325,7 @@ void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *_hfdcan, uint32_t _rxFifo1IT
 
 void HAL_FDCAN_ErrorStatusCallback(FDCAN_HandleTypeDef *_hfdcan, uint32_t _errorStatusITs)
 {
+    Can::instance().recordErrorStatus(_hfdcan, _errorStatusITs);
     if ((_errorStatusITs & FDCAN_IT_BUS_OFF) != RESET) {
         Can::instance().checkBus(_hfdcan);
     }
@@ -291,7 +377,13 @@ HAL_StatusTypeDef Can::transmitData(canHandle *_hcan, uint16_t _stdid, uint8_t *
     txHeader.RTR = CAN_RTR_DATA;
     txHeader.StdId = _stdid;
     txHeader.TransmitGlobalTime = DISABLE;
-    return HAL_CAN_AddTxMessage(_hcan, &txHeader, _txData, &canMailbox);
+    HAL_StatusTypeDef result = HAL_CAN_AddTxMessage(_hcan, &txHeader, _txData, &canMailbox);
+    if (result != HAL_OK) {
+        if (Stats_s *stats = mutableStats(_hcan); stats != nullptr) {
+            ++stats->txFailCount;
+        }
+    }
+    return result;
 }
 
 void Can::callbackFromISR(canHandle *_hcan, uint32_t _rxFifo)
@@ -321,5 +413,10 @@ void Can::callbackFromISR(canHandle *_hcan, uint32_t _rxFifo)
 void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *_hcan) { Can::instance().callbackFromISR(_hcan, RX_FIFO0); }
 
 void HAL_CAN_RxFifo1MsgPendingCallback(CAN_HandleTypeDef *_hcan) { Can::instance().callbackFromISR(_hcan, RX_FIFO1); }
+
+void HAL_CAN_ErrorCallback(CAN_HandleTypeDef *_hcan)
+{
+    Can::instance().recordErrorStatus(_hcan, HAL_CAN_GetError(_hcan));
+}
 
 #endif

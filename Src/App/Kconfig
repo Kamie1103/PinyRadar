@@ -12,6 +12,11 @@ menu "app config"
 
     source "Src/App/RobotModules/Gimbal/Kconfig"
 
+    config APP_USE_RADAR_REFEREE
+    bool "radar referee"
+    depends on APP_USE_COMM && EXTENSION_REFEREE
+    default y if APP_USE_GIMBAL
+
     config APP_USE_TEST
     bool "test modules"
     default n

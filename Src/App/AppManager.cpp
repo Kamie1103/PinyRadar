@@ -20,12 +20,20 @@
 #include "Bsp.hpp"
 #include "Lazy.hpp"
 
+#ifndef APP_USE_RADAR_REFEREE
+#define APP_USE_RADAR_REFEREE (APP_USE_COMM && APP_USE_GIMBAL && EXTENSION_REFEREE)
+#endif
+
 #if EXTENSION_BUZZER
 #include "Buzzer.hpp"
 #endif
 
 #if APP_USE_DAEMONS
 #include "Daemons.hpp"
+#endif
+
+#if APP_USE_RADAR_REFEREE
+#include "RadarReferee.hpp"
 #endif
 
 #if APP_USE_GIMBAL && TARGET_STM32H723
@@ -46,6 +54,10 @@ Lazy<Cmd> cmd;
 
 #if APP_USE_GIMBAL
 Lazy<GIMBAL::GIMBAL_TYPE> gimbal;
+#endif
+
+#if APP_USE_RADAR_REFEREE
+Lazy<RADAR_REFEREE::RadarReferee> radarReferee;
 #endif
 
 //---------------------------------------------------------------------------------------------------
@@ -90,6 +102,11 @@ void AppManager::initApp()
 #if APP_USE_GIMBAL
     gimbal.init();
     schedule([]() { gimbal->update(cmd->getMsgBus()); });
+#endif
+
+#if APP_USE_RADAR_REFEREE
+    radarReferee.init();
+    schedule([]() { radarReferee->update(); });
 #endif
 
 #if APP_USE_UI

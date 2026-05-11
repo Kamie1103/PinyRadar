@@ -1,12 +1,15 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <cstddef>
+#include <limits>
 #include <type_traits>
 #include <utility>
 
 #include "../../Src/App/RobotModules/Gimbal/Actuators/Standard/Standard.hpp"
 #include "../../Src/Common/Extensions/Referee/RefereeProt.hpp"
+#include "PacketStreamAssembler.hpp"
 #include "RadarPacketImpl.hpp"
+#include "RadarReferee.hpp"
 #include "RadioPacketImpl.hpp"
 #include "VisionPacketImpl.hpp"
 #include "Imp/MAITA/MTMotor.hpp"
@@ -17,7 +20,7 @@ TEST_CASE("pc packets expose embedded-side direction aliases", "[pc packet]")
     STATIC_REQUIRE(std::is_same_v<PcRxPacket, RadarRxPacket>);
     STATIC_REQUIRE(RadarTxPacket::ID == 0x5B);
     STATIC_REQUIRE(RadarRxPacket::ID == 0xB5);
-    STATIC_REQUIRE(RadarTxPacket::LEN == 29);
+    STATIC_REQUIRE(RadarTxPacket::LEN == 30);
     STATIC_REQUIRE(RadarRxPacket::LEN == 52);
 }
 
@@ -102,13 +105,16 @@ TEST_CASE("radio info wave packet carries decoded wireless data", "[pc packet][r
     REQUIRE(parsed.opponentSentryPosture == 3U);
 }
 
-TEST_CASE("standard gimbal owns the radar pc link", "[pc packet][radar]")
+TEST_CASE("radar referee owns the radar link", "[pc packet][radar]")
 {
-    REQUIRE(GIMBAL_ENABLE_RADAR_LINK == 1);
-#if GIMBAL_ENABLE_RADAR_LINK
-    STATIC_REQUIRE(std::is_same_v<decltype(std::declval<GIMBAL::Standard &>().radarLink),
-                                  GIMBAL::PcLink>);
-#endif
+    STATIC_REQUIRE(std::is_same_v<decltype(std::declval<RADAR_REFEREE::RadarReferee &>().radarLink),
+                                  RADAR_REFEREE::RadarLink>);
+}
+
+TEST_CASE("radar referee owns the radio link", "[pc packet][radio]")
+{
+    STATIC_REQUIRE(std::is_same_v<decltype(std::declval<RADAR_REFEREE::RadarReferee &>().radioLink),
+                                  RADAR_REFEREE::RadioLink>);
 }
 
 TEST_CASE("referee radar autonomous command reserves the full 0x0121 payload",
@@ -125,6 +131,96 @@ TEST_CASE("referee radar autonomous command reserves the full 0x0121 payload",
     REQUIRE(cmd.passwordCmd == '1');
     REQUIRE(cmd.password1 == 'A');
     REQUIRE(cmd.password6 == 'F');
+}
+
+TEST_CASE("radar referee route maps radar coordinates to 0x0305 map data",
+          "[referee][radar]")
+{
+    PcRxPacket::ProtoData_s radar{};
+    radar.enemyHeroPositionX = 100U;
+    radar.enemyHeroPositionY = 200U;
+    radar.enemySentryPositionX = 700U;
+    radar.enemySentryPositionY = 800U;
+    radar.allyHeroPositionX = 900U;
+    radar.allyHeroPositionY = 1000U;
+    radar.allySentryPositionX = 1500U;
+    radar.allySentryPositionY = 1600U;
+
+    const auto map = RADAR_REFEREE::makeRadarMapRobotData(radar);
+
+    STATIC_REQUIRE(sizeof(REFEREE::MapRobotData_s) == 48U);
+    REQUIRE(map.enemyHeroPositionX == 100U);
+    REQUIRE(map.enemySentryPositionY == 800U);
+    REQUIRE(map.allyHeroPositionY == 1000U);
+    REQUIRE(map.allySentryPositionX == 1500U);
+}
+
+TEST_CASE("radio info relay strips coordinates and fits a 0x0301 payload",
+          "[referee][radio]")
+{
+    RadioInfoWaveRxPacket::ProtoData_s info{};
+    info.validMask = RadioInfoWaveRxPacket::POSITION_VALID |
+                     RadioInfoWaveRxPacket::HP_VALID |
+                     RadioInfoWaveRxPacket::BULLET_REMAINING_VALID |
+                     RadioInfoWaveRxPacket::MACRO_STATUS_VALID |
+                     RadioInfoWaveRxPacket::BUFF_VALID;
+    info.opponentHeroX = 123U;
+    info.opponentHeroHP = 600U;
+    info.opponentSentryBulletRemaining = 42U;
+    info.opponentMacroStatus = 0x0000ABCDU;
+    info.opponentSentryPosture = 3U;
+
+    const auto relay = RADAR_REFEREE::makeRadioInfoRelayData(info);
+    const auto interaction = RADAR_REFEREE::makeRadioInfoInteractionData(9U, 3U, relay);
+
+    STATIC_REQUIRE(sizeof(RADAR_REFEREE::RadioInfoRelayData_s) <=
+                   sizeof(REFEREE::RobotInteractionData_s::userData));
+    REQUIRE((relay.validMask & RadioInfoWaveRxPacket::POSITION_VALID) == 0U);
+    REQUIRE((relay.validMask & RadioInfoWaveRxPacket::HP_VALID) != 0U);
+    REQUIRE(relay.opponentHeroHP == 600U);
+    REQUIRE(relay.opponentSentryBulletRemaining == 42U);
+    REQUIRE(relay.opponentMacroStatus == 0x0000ABCDU);
+    REQUIRE(interaction.dataCmdId == RADAR_REFEREE::RADIO_INFO_RELAY_CMD_ID);
+    REQUIRE(interaction.senderId == 9U);
+    REQUIRE(interaction.receiverId == 3U);
+}
+
+TEST_CASE("radio relay receiver list follows the radar alliance",
+          "[referee][radio]")
+{
+    const auto red = RADAR_REFEREE::friendlyRobotReceiversForRadar(9U);
+    const auto blue = RADAR_REFEREE::friendlyRobotReceiversForRadar(109U);
+
+    STATIC_REQUIRE(RADAR_REFEREE::FRIENDLY_ROBOT_RECEIVER_COUNT == 7U);
+    REQUIRE(red[0] == 1U);
+    REQUIRE(red[6] == 7U);
+    REQUIRE(blue[0] == 101U);
+    REQUIRE(blue[6] == 107U);
+}
+
+TEST_CASE("radar autonomous interaction targets the referee server",
+          "[referee][radar][radio]")
+{
+    PcRxPacket::ProtoData_s radar{};
+    radar.radarCmd = 2U;
+    RadioJammingKeyRxPacket::ProtoData_s key{};
+    key.passwordCmd = 1U;
+    key.password1 = 'A';
+    key.password6 = 'F';
+
+    const auto cmd = RADAR_REFEREE::makeRadarAutonomousCmd(radar, key);
+    const auto interaction = RADAR_REFEREE::makeRadarAutonomousInteractionData(109U, cmd);
+
+    REQUIRE(cmd.radarCmd == 2U);
+    REQUIRE(cmd.passwordCmd == 1U);
+    REQUIRE(cmd.password1 == 'A');
+    REQUIRE(cmd.password6 == 'F');
+    REQUIRE(interaction.dataCmdId == REFEREE::RADAR_AUTONOMOUS_CMD_ID);
+    REQUIRE(interaction.senderId == 109U);
+    REQUIRE(interaction.receiverId == REFEREE::REFEREE_SERVER_ID);
+    STATIC_REQUIRE(RADAR_REFEREE::robotInteractionDataLen<REFEREE::RadarAutonomousCmd_s>() ==
+                   offsetof(REFEREE::RobotInteractionData_s, userData) +
+                           sizeof(REFEREE::RadarAutonomousCmd_s));
 }
 
 TEST_CASE("pc packet helpers reject malformed receive data", "[pc packet]")
@@ -146,6 +242,7 @@ TEST_CASE("pc packet helpers round trip a radar tx packet with checksum", "[pc p
     tx.stageRemainTime = 90;
     tx.ally1RobotHP = 100;
     tx.doubleVulnerabilityActive = 1U;
+    tx.operatorRequest = 2U;
 
     RadarTxPacket::Data_u frame{};
     RadarTxPacket::compress(tx, frame);
@@ -156,6 +253,7 @@ TEST_CASE("pc packet helpers round trip a radar tx packet with checksum", "[pc p
     REQUIRE(parsed.stageRemainTime == 90);
     REQUIRE(parsed.ally1RobotHP == 100);
     REQUIRE(parsed.doubleVulnerabilityActive == 1U);
+    REQUIRE(parsed.operatorRequest == 2U);
 }
 
 TEST_CASE("pc rx stream assembler accepts a packet split across USB chunks", "[pc packet]")
@@ -167,7 +265,7 @@ TEST_CASE("pc rx stream assembler accepts a packet split across USB chunks", "[p
     PcRxPacket::Data_u frame{};
     PcRxPacket::compress(command, frame);
 
-    GIMBAL::PacketStreamAssembler<PcRxPacket> assembler{};
+    COMM::PacketStreamAssembler<PcRxPacket> assembler{};
     PcRxPacket::Data_u parsed{};
 
     const size_t split = PcRxPacket::LEN / 2U;
@@ -192,10 +290,33 @@ TEST_CASE("gimbal debug namespace exposes watch-friendly packet snapshots", "[de
                                   VisionRxPacket::ProtoData_s>);
     STATIC_REQUIRE(std::is_same_v<decltype(GIMBAL::DebugData::visionTx),
                                   VisionTxPacket::ProtoData_s>);
-    STATIC_REQUIRE(std::is_same_v<decltype(GIMBAL::DebugData::radarRx),
+}
+
+TEST_CASE("radar referee debug namespace exposes packet snapshots", "[debug]")
+{
+    STATIC_REQUIRE(std::is_same_v<decltype(RADAR_REFEREE::DebugData::radarRx),
                                   PcRxPacket::ProtoData_s>);
-    STATIC_REQUIRE(std::is_same_v<decltype(GIMBAL::DebugData::radarTx),
+    STATIC_REQUIRE(std::is_same_v<decltype(RADAR_REFEREE::DebugData::radarTx),
                                   PcTxPacket::ProtoData_s>);
+    STATIC_REQUIRE(std::is_same_v<decltype(RADAR_REFEREE::DebugData::radioModeTx),
+                                  RadioModeTxPacket::ProtoData_s>);
+}
+
+TEST_CASE("radar referee debug namespace exposes USB raw receive diagnostics",
+          "[debug][radar]")
+{
+    STATIC_REQUIRE(RADAR_REFEREE::USB_RAW_DEBUG_BYTES == 128U);
+    STATIC_REQUIRE(std::is_same_v<decltype(RADAR_REFEREE::DebugData::usbRxRaw),
+                                  RADAR_REFEREE::UsbRxRawDebug_s>);
+
+    RADAR_REFEREE::UsbRxRawDebug_s debug{};
+    REQUIRE(debug.lastBytes.size() == RADAR_REFEREE::USB_RAW_DEBUG_BYTES);
+    REQUIRE(debug.lastRadarFrame.size() == PcRxPacket::LEN);
+    REQUIRE(debug.lastRadioJammingKeyFrame.size() == RadioJammingKeyRxPacket::LEN);
+    REQUIRE(debug.lastRadioInfoWaveFrame.size() == RadioInfoWaveRxPacket::LEN);
+    REQUIRE(debug.callbackCount == 0U);
+    REQUIRE(debug.radarFrameCount == 0U);
+    REQUIRE(debug.radarRejectCount == 0U);
 }
 
 TEST_CASE("gimbal debug namespace exposes motor PID targets", "[debug]")
@@ -276,6 +397,51 @@ TEST_CASE("vision enable command enters auto while recent receive is alive", "[g
                    GIMBAL::FSMState_e::STOP);
     STATIC_REQUIRE(GIMBAL::resolveVisionControlState(true, 1U, 1U) ==
                    GIMBAL::FSMState_e::STOP);
+}
+
+TEST_CASE("vision target command rejects non-finite upper-computer angles",
+          "[gimbal][safety]")
+{
+    const auto valid = GIMBAL::resolveVisionTargetCommand(
+            -10.0f, 1.0f, GIMBAL::YAW_LIMIT_RIGHT_RAD,
+            GIMBAL::YAW_LIMIT_LEFT_RAD, GIMBAL::PITCH_LIMIT_MIN_RAD,
+            GIMBAL::PITCH_LIMIT_MAX_RAD);
+    REQUIRE(valid.accepted);
+    REQUIRE_FALSE(valid.rejected);
+    REQUIRE(valid.reasonFlags == GIMBAL::VISION_TARGET_REASON_NONE);
+
+    const auto nanYaw = GIMBAL::resolveVisionTargetCommand(
+            std::numeric_limits<float>::quiet_NaN(), 0.0f,
+            GIMBAL::YAW_LIMIT_RIGHT_RAD, GIMBAL::YAW_LIMIT_LEFT_RAD,
+            GIMBAL::PITCH_LIMIT_MIN_RAD, GIMBAL::PITCH_LIMIT_MAX_RAD);
+    REQUIRE_FALSE(nanYaw.accepted);
+    REQUIRE(nanYaw.rejected);
+    REQUIRE((nanYaw.reasonFlags & GIMBAL::VISION_TARGET_REASON_NON_FINITE) != 0U);
+
+    const auto infPitch = GIMBAL::resolveVisionTargetCommand(
+            0.0f, std::numeric_limits<float>::infinity(),
+            GIMBAL::YAW_LIMIT_RIGHT_RAD, GIMBAL::YAW_LIMIT_LEFT_RAD,
+            GIMBAL::PITCH_LIMIT_MIN_RAD, GIMBAL::PITCH_LIMIT_MAX_RAD);
+    REQUIRE_FALSE(infPitch.accepted);
+    REQUIRE((infPitch.reasonFlags & GIMBAL::VISION_TARGET_REASON_NON_FINITE) != 0U);
+}
+
+TEST_CASE("vision target command clamps finite angles to software limits",
+          "[gimbal][safety]")
+{
+    const auto limited = GIMBAL::resolveVisionTargetCommand(
+            -90.0f, 90.0f, GIMBAL::YAW_LIMIT_RIGHT_RAD,
+            GIMBAL::YAW_LIMIT_LEFT_RAD, GIMBAL::PITCH_LIMIT_MIN_RAD,
+            GIMBAL::PITCH_LIMIT_MAX_RAD);
+
+    REQUIRE(limited.accepted);
+    REQUIRE_FALSE(limited.rejected);
+    REQUIRE(limited.clamped);
+    REQUIRE((limited.reasonFlags & GIMBAL::VISION_TARGET_REASON_CLAMPED) != 0U);
+    REQUIRE_THAT(limited.yawRad,
+                 Catch::Matchers::WithinAbs(GIMBAL::YAW_LIMIT_RIGHT_RAD, 1.0e-5f));
+    REQUIRE_THAT(limited.pitchRad,
+                 Catch::Matchers::WithinAbs(GIMBAL::PITCH_LIMIT_MAX_RAD, 1.0e-5f));
 }
 
 TEST_CASE("inspect limiter clamps yaw linearly around the configured zero", "[gimbal]")

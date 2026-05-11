@@ -6,7 +6,7 @@
 
 class RadarTxPacket {
 public:
-    static constexpr uint8_t LEN = 29;
+    static constexpr uint8_t LEN = 30;
     static constexpr uint8_t ID = 0x5B;
 
     struct ProtoData_s {
@@ -27,6 +27,7 @@ public:
         uint8_t opponentSentryIsMarked = 0;
         uint16_t doubleVulnerabilityChance = 0;
         uint8_t doubleVulnerabilityActive = 0;
+        uint8_t operatorRequest = 0;
     };
 #pragma pack(push, 1)
     union Data_u {
@@ -50,6 +51,7 @@ public:
             uint8_t opponentSentryIsMarked;
             uint16_t doubleVulnerabilityChance;
             uint8_t doubleVulnerabilityActive;
+            uint8_t operatorRequest;
             uint16_t checksum = 0;
         } content;
         uint8_t bytes[LEN];
@@ -77,6 +79,7 @@ public:
         d.opponentSentryIsMarked = _protoData.opponentSentryIsMarked;
         d.doubleVulnerabilityChance = _protoData.doubleVulnerabilityChance;
         d.doubleVulnerabilityActive = _protoData.doubleVulnerabilityActive;
+        d.operatorRequest = _protoData.operatorRequest;
         d.checksum = Get_CRC16_Check_Sum(_data.bytes, LEN - 2, CRC16_INIT);
     }
 
@@ -106,6 +109,7 @@ public:
             _protoData.opponentSentryIsMarked = _data.content.opponentSentryIsMarked;
             _protoData.doubleVulnerabilityChance = _data.content.doubleVulnerabilityChance;
             _protoData.doubleVulnerabilityActive = _data.content.doubleVulnerabilityActive;
+            _protoData.operatorRequest = _data.content.operatorRequest;
         }
     }
 };
@@ -255,7 +259,7 @@ static_assert(RadarRxPacket::LEN == sizeof(RadarRxPacket));
 using PcTxPacket = RadarTxPacket;
 using PcRxPacket = RadarRxPacket;
 
-namespace GIMBAL::DebugData {
+namespace RADAR_REFEREE::DebugData {
 extern PcRxPacket::ProtoData_s radarRx;
 extern PcTxPacket::ProtoData_s radarTx;
-} // namespace GIMBAL::DebugData
+} // namespace RADAR_REFEREE::DebugData

@@ -1,6 +1,10 @@
 #include "Bsp_dma.hpp"
+#include <cstdint>
 #include <stdlib.h>
 
+#ifdef SOC_DMA_SRAM
+extern "C" uint8_t _ram_dma_end;
+#endif
 
 void *Dma::ram_alloc(size_t _size)
 {
@@ -28,8 +32,12 @@ void *Dma::ram_alloc(size_t _size, DmaRam_e _ram)
     break;
 #ifdef SOC_DMA_SRAM
     case DmaRam_e::SRAM: {
-        uint8_t *_ramDmaStart = (uint8_t *)SOC_DMA_SRAM;
+        uint8_t *_ramDmaStart = &_ram_dma_end;
         uint8_t *_ramDmaEnd = (uint8_t *)SOC_DMA_SRAM_END;
+        if (_ramDmaStart < (uint8_t *)SOC_DMA_SRAM ||
+            _ramDmaStart > _ramDmaEnd) {
+            _ramDmaStart = (uint8_t *)SOC_DMA_SRAM;
+        }
         static uint8_t *dma_heap_ptr = (uint8_t *)_ramDmaStart;
         uint8_t *ptr = NULL;
         if ((dma_heap_ptr + _size) <= (uint8_t *)_ramDmaEnd) {

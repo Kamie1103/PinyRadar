@@ -64,6 +64,8 @@ public:
 
     float freq() const { return rxFreq_; }
 
+    uint32_t dropCount() const { return rxDropCount_; }
+
     uint32_t lastReceiveTick() const { return lastRecvTick_; }
 
     bool onlineWithin(uint32_t _timeoutMs) const
@@ -79,10 +81,13 @@ protected:
 
     ProtoData data_{};
 
+    void noteRxDrop() { ++rxDropCount_; }
+
 private:
     uint32_t recvCnt_ = 0;
     float rxFreq_ = 0.f;
     uint32_t lastRecvTick_ = 0U;
+    uint32_t rxDropCount_ = 0U;
 };
 
 } // namespace COMM

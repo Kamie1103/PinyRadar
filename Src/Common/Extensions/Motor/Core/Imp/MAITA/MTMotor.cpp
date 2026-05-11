@@ -65,8 +65,13 @@ void MTMotor::registerRecvCallback(uint16_t _rxId)
 
 MotorTypeDef_e MTMotor::send(uint16_t _sendId, std::array<uint8_t, 8> _txBuf, uint8_t _len)
 {
-    return static_cast<MotorTypeDef_e>(Can::instance().transmitData(
-            reinterpret_cast<canHandle *>(regInfo_.pComHandle), _sendId, _txBuf.data(), _len));
+    const HAL_StatusTypeDef status = Can::instance().transmitData(
+            reinterpret_cast<canHandle *>(regInfo_.pComHandle), _sendId, _txBuf.data(), _len);
+    lastTxStatus_ = static_cast<uint32_t>(status);
+    if (status != HAL_OK) {
+        ++txFailCount_;
+    }
+    return static_cast<MotorTypeDef_e>(status);
 }
 
 bool MTMotor::sendCommand(Command_e _cmd, std::array<uint8_t, 8> &_txBuf)
