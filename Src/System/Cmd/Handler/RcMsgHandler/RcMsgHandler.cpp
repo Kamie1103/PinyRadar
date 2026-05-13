@@ -47,6 +47,16 @@ template <RCDevType_e DEV_TYPE> void RcMsgHandler<DEV_TYPE>::scheduleDaemon()
     Daemons::instance().schedule([this]() {
         static uint32_t updateCnt = 0;
         if (!this->rc_->isOnline()) {
+            // Safety: send STOP to gimbal when RC is offline
+            if (this->msgBus_ != nullptr && this->msgBus_->gimbalQueue != nullptr) {
+                GimbalMsg_s stopMsg{};
+                stopMsg.msgType = MsgType_e::GIMBAL;
+                stopMsg.state = GIMBAL::FSMState_e::STOP;
+                stopMsg.yaw = 0.0f;
+                stopMsg.pitch = 0.0f;
+                xQueueSend(this->msgBus_->gimbalQueue, &stopMsg, 0);
+            }
+
             if (xTaskGetTickCount() - updateCnt >= 2000) {
                 updateCnt = xTaskGetTickCount();
                 LOG::warn("RcMsgHandler", "%s offline", magic_enum::enum_name(DEV_TYPE).data());
@@ -85,7 +95,70 @@ template <RCDevType_e DEV_TYPE> void RcMsgHandler<DEV_TYPE>::masterHandle()
         (void)rcData;
     } else if constexpr (DEV_TYPE == RCDevType_e::ET08A) {
         ET08A::RcData_s *rcData = static_cast<ET08A::RcData_s *>(rc_->getData());
-        (void)rcData;
+
+        GimbalMsg_s gMsg{};
+        gMsg.msgType = MsgType_e::GIMBAL;
+
+        // Safety first: if RC offline, force STOP
+        if (!rc_->isOnline()) {
+            gMsg.state = GIMBAL::FSMState_e::STOP;
+            gMsg.yaw = 0.0f;
+            gMsg.pitch = 0.0f;
+            notify(&gMsg, msgBus_->gimbalQueue);
+            return;
+        }
+
+        // switchRight determines primary control mode
+        // DOWN = STOP (highest priority, motor disable)
+        // MID  = manual control (RUN or INSPECT depending on switchLeft)
+        // UP   = AUTO (vision/PC control)
+        switch (rcData->switchRight) {
+        case ET08A::Sw_e::DOWN:
+            gMsg.state = GIMBAL::FSMState_e::STOP;
+            gMsg.yaw = 0.0f;
+            gMsg.pitch = 0.0f;
+            break;
+
+        case ET08A::Sw_e::MID:
+            // switchLeft DOWN = RUN (manual joystick control)
+            // switchLeft MID  = INSPECT (auto sweep)
+            // switchLeft UP   = RUN (manual joystick control, same as DOWN)
+            if (rcData->switchLeft == ET08A::Sw_e::MID) {
+                gMsg.state = GIMBAL::FSMState_e::INSPECT;
+                gMsg.yaw = 0.0f;
+                gMsg.pitch = 0.0f;
+            } else {
+                gMsg.state = GIMBAL::FSMState_e::RUN;
+                // Normalize joystick: ch range [353, 1694], center 1024
+                // Output range [-1.0, 1.0]
+                constexpr float chRange =
+                        static_cast<float>(ET08A::CH_VALUE_MAX - ET08A::CH_VALUE_OFFSET);
+                const float normYaw = static_cast<float>(rcData->ch0) / chRange;
+                const float normPitch = static_cast<float>(rcData->ch1) / chRange;
+
+                // Apply deadzone
+                constexpr float DEADZONE = 0.05f;
+                gMsg.yaw = (std::fabs(normYaw) < DEADZONE) ? 0.0f : normYaw;
+                gMsg.pitch = (std::fabs(normPitch) < DEADZONE) ? 0.0f : normPitch;
+            }
+            break;
+
+        case ET08A::Sw_e::UP:
+            gMsg.state = GIMBAL::FSMState_e::AUTO;
+            gMsg.yaw = 0.0f;
+            gMsg.pitch = 0.0f;
+            break;
+
+        default:
+            // Unknown switch position, safety fallback
+            gMsg.state = GIMBAL::FSMState_e::STOP;
+            gMsg.yaw = 0.0f;
+            gMsg.pitch = 0.0f;
+            break;
+        }
+
+        notify(&gMsg, msgBus_->gimbalQueue);
+
     } else if constexpr (DEV_TYPE == RCDevType_e::VT13) {
         VT13::RcData_s *rcData = static_cast<VT13::RcData_s *>(rc_->getData());
         (void)rcData;

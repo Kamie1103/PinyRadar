@@ -4,10 +4,11 @@
 #include "CommManager.hpp"
 #endif
 
-#if APP_USE_GIMBAL && TARGET_STM32H723
-#include "Dac8563.hpp"
-#include "GalvoScanner.hpp"
-#endif
+// DAC/GalvoScanner disabled: SPI3 conflicts with UART5 (SBUS)
+// #if APP_USE_GIMBAL && TARGET_STM32H723
+// #include "Dac8563.hpp"
+// #include "GalvoScanner.hpp"
+// #endif
 
 #if APP_USE_GIMBAL
 #ifdef GIMBAL_TYPE
@@ -36,10 +37,11 @@
 #include "RadarReferee.hpp"
 #endif
 
-#if APP_USE_GIMBAL && TARGET_STM32H723
-extern SPI_HandleTypeDef hspi3;
-extern TIM_HandleTypeDef htim7;
-#endif
+// DAC/GalvoScanner disabled: SPI3 conflicts with UART5 (SBUS)
+// #if APP_USE_GIMBAL && TARGET_STM32H723
+// extern SPI_HandleTypeDef hspi3;
+// extern TIM_HandleTypeDef htim7;
+// #endif
 
 //---------------------------------------------------------------------------------------------------
 
@@ -70,10 +72,10 @@ Lazy<RADAR_REFEREE::RadarReferee> radarReferee;
 
 void AppManager::initApp()
 {
-#if APP_USE_GIMBAL && TARGET_STM32H723
-    // Ensure DAC power rail is enabled before sending any SPI configuration/data.
-    Power_5V_ON();
-#endif
+// DAC/GalvoScanner disabled: SPI3 conflicts with UART5 (SBUS)
+// #if APP_USE_GIMBAL && TARGET_STM32H723
+//     Power_5V_ON();
+// #endif
 
 #if EXTENSION_BUZZER
     BUZZER::buzz.init(&BEEP_TIMER, BEEP_TIM_CHANNEL, BEEP_APB_FREQ);
@@ -88,14 +90,15 @@ void AppManager::initApp()
     ins.init(&IMU_SPI);
 #endif
 
-#if APP_USE_GIMBAL && TARGET_STM32H723
-    DAC8563::instance().init(&hspi3, DAC_SYNC_GPIO_Port, DAC_SYNC_Pin, 10.0f);
-    DAC8563::instance().setInternalRef(true);
-    DAC8563::instance().setVoltage(DAC8563::CHANNEL_A, 0.0f);
-    DAC8563::instance().setVoltage(DAC8563::CHANNEL_B, 0.0f);
-    GalvoScanner::instance().init(&htim7);
-    schedule([]() { GalvoScanner::instance().task(); });
-#endif
+// DAC/GalvoScanner disabled: SPI3 conflicts with UART5 (SBUS)
+// #if APP_USE_GIMBAL && TARGET_STM32H723
+//     DAC8563::instance().init(&hspi3, DAC_SYNC_GPIO_Port, DAC_SYNC_Pin, 10.0f);
+//     DAC8563::instance().setInternalRef(true);
+//     DAC8563::instance().setVoltage(DAC8563::CHANNEL_A, 0.0f);
+//     DAC8563::instance().setVoltage(DAC8563::CHANNEL_B, 0.0f);
+//     GalvoScanner::instance().init(&htim7);
+//     schedule([]() { GalvoScanner::instance().task(); });
+// #endif
 
     cmd.init();
 

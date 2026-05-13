@@ -54,12 +54,13 @@ endif()
 if(APP_USE_GIMBAL)
   file(GLOB_RECURSE GIMBAL_SOURCES CONFIGURE_DEPENDS
     "RobotModules/Gimbal/Actuators/${GIMBAL_TYPE}/*.cpp")
-  file(GLOB GIMBAL_COMMON_SOURCES CONFIGURE_DEPENDS
-    "RobotModules/Gimbal/Galvanometer/*.cpp")
+  # Galvanometer/DAC8563 disabled: SPI3 conflicts with UART5 (SBUS)
+  # file(GLOB GIMBAL_COMMON_SOURCES CONFIGURE_DEPENDS
+  #   "RobotModules/Gimbal/Galvanometer/*.cpp")
   file(GLOB_RECURSE GIMBAL_PCLINK_SOURCES CONFIGURE_DEPENDS
     "RobotModules/Gimbal/PcLink/*.cpp")
   list(APPEND SOURCES ${GIMBAL_SOURCES})
-  list(APPEND SOURCES ${GIMBAL_COMMON_SOURCES})
+  # list(APPEND SOURCES ${GIMBAL_COMMON_SOURCES})
   list(APPEND SOURCES ${GIMBAL_PCLINK_SOURCES})
 endif()
 

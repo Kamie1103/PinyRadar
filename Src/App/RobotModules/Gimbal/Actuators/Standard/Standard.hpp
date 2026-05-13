@@ -41,6 +41,11 @@ inline constexpr float INSPECT_YAW_SPEED_RADPS = 0.8f;
 inline constexpr float INSPECT_PITCH_SPEED_RADPS = INSPECT_YAW_SPEED_RADPS;
 inline constexpr float INSPECT_ARRIVE_TOL_RAD = 0.02f;
 
+// RC manual control sensitivity (rad/s at full stick deflection)
+inline constexpr float RC_YAW_SENSITIVITY_RADPS = 1.5f;
+inline constexpr float RC_PITCH_SENSITIVITY_RADPS = 1.0f;
+inline constexpr float RC_MAX_SPEED_RADPS = 2.0f;
+
 struct InspectAxisEndpointTarget_s {
     float targetRad = 0.0f;
     bool toUpper = true;
@@ -190,6 +195,10 @@ private:
     float targetPitchRad_ = 0.0f;
     float targetYawRad_ = 0.0f;
     FSMState_e controlStateCmd_ = FSMState_e::STOP;
+
+    // RC manual control input (normalized [-1, 1])
+    float rcYawInput_ = 0.0f;
+    float rcPitchInput_ = 0.0f;
 
     uint32_t lastControlTick_ = 0;
     bool lastVisionSetzero_ = false;

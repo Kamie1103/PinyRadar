@@ -344,6 +344,8 @@ void Standard::pullControlState(void *_param)
 {
     if (DebugData::overrideStateEnable) {
         controlStateCmd_ = DebugData::overrideState;
+        rcYawInput_ = 0.0f;
+        rcPitchInput_ = 0.0f;
         msg.state = controlStateCmd_;
         return;
     }
@@ -362,6 +364,9 @@ void Standard::pullControlState(void *_param)
 
     if (hasNewMsg) {
         controlStateCmd_ = latestMsg.state;
+        // Store RC joystick input for RUN state manual control
+        rcYawInput_ = latestMsg.yaw;
+        rcPitchInput_ = latestMsg.pitch;
     }
     msg.state = controlStateCmd_;
 }
@@ -832,6 +837,25 @@ void Standard::runPositionControl()
         return;
     }
 
+    // RC manual control path: joystick increments position target
+    if (controlStateCmd_ == FSMState_e::RUN) {
+        const uint32_t elapsedTicks = now - lastControlTick_;
+        const float dtSec = static_cast<float>(elapsedTicks) / 1000.0f;
+
+        // Apply RC joystick as position increment (velocity-style control)
+        targetYawRad_ += rcYawInput_ * RC_YAW_SENSITIVITY_RADPS * dtSec;
+        targetPitchRad_ += rcPitchInput_ * RC_PITCH_SENSITIVITY_RADPS * dtSec;
+
+        clampTargets();
+        motors_.pitch->cmdPosVel(targetPitchRad_, RC_MAX_SPEED_RADPS,
+                                 PITCH_LIMIT_MIN_RAD, PITCH_LIMIT_MAX_RAD);
+        motors_.yaw->cmdPosVel(targetYawRad_, RC_MAX_SPEED_RADPS,
+                               YAW_LIMIT_RIGHT_RAD, YAW_LIMIT_LEFT_RAD);
+        lastControlTick_ = now;
+        return;
+    }
+
+    // AUTO state: vision-driven control
     applyVisionControl();
     if (controlStateCmd_ == FSMState_e::STOP) {
         stop();
@@ -904,7 +928,18 @@ void Standard::update(void *_param)
 
     refreshDebugMotorData();
     pullControlState(_param);
-    applyVisionControl();
+
+    // Auto-promote to AUTO when vision is online, unless RC forces STOP
+    if (controlStateCmd_ != FSMState_e::STOP &&
+        vision.onlineWithin(VISION_RX_TIMEOUT_MS)) {
+        controlStateCmd_ = FSMState_e::AUTO;
+        msg.state = controlStateCmd_;
+    }
+
+    // Only apply vision control in AUTO state; in RUN/INSPECT state, RC controls
+    if (controlStateCmd_ == FSMState_e::AUTO) {
+        applyVisionControl();
+    }
     updateVisionFeedback();
     this->stateFactory_.update();
     recordFaultSnapshot(consumeFaultEvents());

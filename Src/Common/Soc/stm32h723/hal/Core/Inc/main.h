@@ -53,7 +53,7 @@ extern UART_HandleTypeDef huart2;
 extern UART_HandleTypeDef huart1;
 extern UART_HandleTypeDef huart9;
 extern UART_HandleTypeDef huart7;
-// extern UART_HandleTypeDef huart5;
+extern UART_HandleTypeDef huart5;
 extern DMA_HandleTypeDef hdma_tim2_ch1;
 extern TIM_HandleTypeDef htim13;
 extern TIM_HandleTypeDef htim12;
