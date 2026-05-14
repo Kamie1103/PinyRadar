@@ -110,7 +110,7 @@ template <RCDevType_e DEV_TYPE> void RcMsgHandler<DEV_TYPE>::masterHandle()
 
         // switchRight determines primary control mode
         // DOWN = STOP (highest priority, motor disable)
-        // MID  = manual control (RUN or INSPECT depending on switchLeft)
+        // MID  = local control (STOP/RUN/INSPECT depending on switchLeft)
         // UP   = AUTO (vision/PC control)
         switch (rcData->switchRight) {
         case ET08A::Sw_e::DOWN:
@@ -121,13 +121,13 @@ template <RCDevType_e DEV_TYPE> void RcMsgHandler<DEV_TYPE>::masterHandle()
 
         case ET08A::Sw_e::MID:
             // switchLeft DOWN = RUN (manual joystick control)
-            // switchLeft MID  = INSPECT (auto sweep)
-            // switchLeft UP   = RUN (manual joystick control, same as DOWN)
-            if (rcData->switchLeft == ET08A::Sw_e::MID) {
+            // switchLeft MID  = STOP (physical default)
+            // switchLeft UP   = INSPECT (auto sweep)
+            if (rcData->switchLeft == ET08A::Sw_e::UP) {
                 gMsg.state = GIMBAL::FSMState_e::INSPECT;
                 gMsg.yaw = 0.0f;
                 gMsg.pitch = 0.0f;
-            } else {
+            } else if (rcData->switchLeft == ET08A::Sw_e::DOWN) {
                 gMsg.state = GIMBAL::FSMState_e::RUN;
                 // Normalize joystick: ch range [353, 1694], center 1024
                 // Output range [-1.0, 1.0]
@@ -138,8 +138,12 @@ template <RCDevType_e DEV_TYPE> void RcMsgHandler<DEV_TYPE>::masterHandle()
 
                 // Apply deadzone
                 constexpr float DEADZONE = 0.05f;
-                gMsg.yaw = (std::fabs(normYaw) < DEADZONE) ? 0.0f : normYaw;
-                gMsg.pitch = (std::fabs(normPitch) < DEADZONE) ? 0.0f : normPitch;
+                gMsg.yaw = (std::fabs(normYaw) < DEADZONE) ? 0.0f : -normYaw;
+                gMsg.pitch = (std::fabs(normPitch) < DEADZONE) ? 0.0f : -normPitch;
+            } else {
+                gMsg.state = GIMBAL::FSMState_e::STOP;
+                gMsg.yaw = 0.0f;
+                gMsg.pitch = 0.0f;
             }
             break;
 
