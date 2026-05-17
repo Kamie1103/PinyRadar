@@ -35,6 +35,50 @@ Make the current gimbal vision/control and PC packet flow easier to understand, 
 | `DEBUG` namespace collided with build macro | Added watch-friendly globals under `GIMBAL::DEBUG` | Renamed the namespace to `GIMBAL::DebugData` |
 | Full embedded build stopped in modified radar packet | `RadarPacketImpl.hpp` asserted `RadarTxPacket::LEN == 29`, but the local struct had grown to 30 bytes | Completed the existing `operatorRequest` addition by setting LEN to 30 and wiring compress/decompress/tests |
 
+# Task Plan: Referee USB And Cross-Task Safety Fixes
+
+## Goal
+Fix the remaining referee/USB integration risks so upper-computer USB traffic, referee UART routing, and AppTask/CmdTask/UsbTask data sharing do not corrupt packets or block motor/control scheduling.
+
+## Scope
+- Make USB TX own packet buffers until CDC transmit completion.
+- Make `Usb::send()` enqueue-only and nonblocking from AppTask callers.
+- Accept USB HS OUT packets up to 512 bytes and remove duplicate task-side receive re-arm.
+- Snapshot `RadioLink` data across UsbTask/AppTask boundaries.
+- Snapshot `Referee::Receiver` data across CmdTask/AppTask boundaries.
+- Re-run embedded build and targeted scans after edits.
+
+## Phases
+- [complete] Phase 1: Fix USB TX/RX ownership, nonblocking send, and CDC completion handoff.
+- [complete] Phase 2: Add RadioLink snapshots and use them in RadarReferee forwarding.
+- [complete] Phase 3: Add Referee receiver snapshots and replace direct RadarReferee reads.
+- [complete] Phase 4: Build and static-scan verification.
+
+## Decisions
+- Hardware/FreeRTOS concurrency bugs are not practical to reproduce as host unit tests in this workspace; use code-path evidence, syntax/build checks, and targeted symbol scans as verification.
+- Keep edits in small batches because this pass touches more than three files.
+- Preserve current active STM32H723 behavior first, while keeping the common USB layer compatible with FS callbacks.
+
+# Task Plan: Continued Task Interaction Bug Review
+
+## Goal
+Continue auditing and fixing bugs that can make motor control, USB/referee serial forwarding, CAN, or UART DMA tasks interfere with one another.
+
+## Scope
+- Re-check AppTask/CmdTask/CommTask scheduling for blocking calls and unsafe shared state.
+- Re-check USB/USART/CAN DMA buffer ownership and re-arm behavior.
+- Re-check motor-control code paths for long waits or cross-task writes.
+- Fix clear bugs in small batches and verify with embedded build plus targeted scans.
+
+## Phases
+- [complete] Phase 1: Read scheduling and communication hot paths.
+- [complete] Phase 2: Fix confirmed bugs.
+- [complete] Phase 3: Run build, diff check, and targeted risk scans.
+
+## Decisions
+- Treat hardware-only race/timing issues as static reproductions: prove the bad interleaving from code, then verify the fix by build and symbol scans.
+- Keep this pass focused on task interaction bugs, not protocol feature additions.
+
 # Task Plan: Gimbal Fault Safety And Blackbox Logging
 
 ## Goal
@@ -93,3 +137,76 @@ Route radar and radio data through the referee system according to `radar_data_r
 |---|---|---|
 | RED routing probe failed because `RefereeRouting.hpp` did not exist | Included expected route helper API before implementation | Added `RefereeRouting.hpp` with map, autonomous, receiver-list, and radio relay helpers |
 | RED radio-link probe failed because `GIMBAL_ENABLE_RADIO_LINK`, `RadioLink`, and `Standard::radioLink` did not exist | Checked expected `Standard` ownership via ARM syntax-only compile | Added `RadioLink`, debug snapshots, and `Standard::radioLink` |
+
+# Task Plan: Upper Computer To Referee Serial Path Audit
+
+## Goal
+Check whether the path from upper-computer USB receive through `RadarReferee` to referee-system UART transmit is connected, and whether the generated referee frames match the 2026 protocol constraints for robot interaction data and radar map data.
+
+## Scope
+- Read the local 2026 RoboMaster communication protocol PDF for the relevant `0x0301`, `0x0305`, frame length, frequency, and bandwidth constraints.
+- Trace upper-computer receive code for radar/radio packets.
+- Trace `RadarReferee` scheduling and `Referee::Transmitter::sendData()` UART output.
+- Compare packed data sizes, `sender_id`/`receiver_id`, `data_cmd_id`, `cmd_id`, and rate limiting against the protocol.
+- Run available static/build/test verification. Do not edit production code unless the user confirms a fix plan.
+
+## Phases
+- [complete] Phase 1: Extract protocol constraints and inspect relevant source path.
+- [complete] Phase 2: Compare implementation against protocol and document findings.
+- [complete] Phase 3: Run verification commands and report remaining hardware-test gaps.
+
+## Decisions
+- Treat this turn as an audit/check first, not an implementation pass.
+- Use the existing project planning files for traceability and preserve unrelated user changes.
+- Do not change production code until the user confirms which risk items should be fixed first.
+
+## Errors Encountered
+| Error | Attempt | Resolution |
+|---|---|---|
+| PowerShell rejected Unix heredoc syntax | Tried `python - <<'PY'` for a quick PDF dependency check | Re-ran the command using a PowerShell here-string |
+
+# Task Plan: Full Radar Referee Completion
+
+## Goal
+Finish the radar/referee lower-computer communication path so the upper computer has the feedback, command compatibility, raw referee passthrough, and status visibility needed for competition integration.
+
+## Scope
+- Populate `0x5B` from referee-system receive data.
+- Add lower-to-upper `0x5D` guarded config and `0x5E` status packets.
+- Add upper-to-lower `0xC6` command extension packet.
+- Validate and pass through complete official `0xA5` referee frames to UART10.
+- Throttle duplicate cracked-key verification within 10 seconds.
+- Preserve existing `0x5C`, `0xC5`, `0xD5`, `0x0305`, and `0x0301/0x0121` behavior.
+
+## Phases
+- [complete] Phase 1: Add failing-first checks for the missing packet and routing behavior.
+- [complete] Phase 2: Implement packet definitions and pure helper mappings.
+- [complete] Phase 3: Wire USB receive parsing, referee UART sending, and status accounting.
+- [complete] Phase 4: Run verification and document remaining hardware-test limits.
+
+## Decisions
+- Keep official `0xA5` passthrough byte-for-byte after validation; do not rewrite upper-provided `seq` or CRC.
+- Use `0x5D valid_mask` rather than suppressing the whole packet, so startup defaults cannot be mistaken for valid referee data.
+- Keep a single latest raw official frame slot instead of a larger queue in this firmware pass; status counters report rate-limit/write failures.
+
+# Task Plan: Project-Wide Stack Overflow Audit
+
+## Goal
+Find and fix remaining realistic FreeRTOS task-stack and ISR-stack overflow risks across the firmware, especially the USB-connected startup path that currently trips `vApplicationStackOverflowHook()`.
+
+## Scope
+- Enumerate static task stack sizes and dynamically created task stack sizes.
+- Find large local objects in task functions, callbacks, and ISR-adjacent paths.
+- Prioritize confirmed high-risk paths over blanket stack inflation.
+- Keep fixes in small batches and preserve unrelated user changes.
+
+## Phases
+- [complete] Phase 1: Scan task stack definitions and large local stack objects.
+- [complete] Phase 2: Propose a small-batch fix plan before production edits.
+- [complete] Phase 3: Implement confirmed stack-risk fixes after user approval.
+- [complete] Phase 4: Build and run targeted static probes/scans.
+
+## Decisions
+- Runtime reproduction on hardware is not available from this shell; use code evidence, compile-time probes, and embedded build verification.
+- Treat `Task<N>` stack sizes as FreeRTOS words, so 256 words is about 1KB on Cortex-M.
+- Do not edit production code until the fix batch is confirmed, because this audit may touch more than three files.

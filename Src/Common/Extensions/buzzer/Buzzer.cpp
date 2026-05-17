@@ -1,5 +1,6 @@
 #include "Buzzer.hpp"
 #include <memory>
+#include <new>
 
 namespace BUZZER {
 
@@ -16,7 +17,9 @@ Buzzer::Buzzer(TIM_HandleTypeDef *_htim, uint32_t _channel, uint32_t _timerFreq)
 Buzzer ::~Buzzer()
 {
     disable();
-    vQueueDelete(queue_);
+    if (queue_ != nullptr) {
+        vQueueDelete(queue_);
+    }
 }
 
 void Buzzer::enable() { pwm_.start(); }
@@ -53,6 +56,10 @@ void Buzzer::play()
 void Buzzer::task()
 {
     while (true) {
+        if (queue_ == nullptr) {
+            vTaskDelay(pdMS_TO_TICKS(1000U));
+            continue;
+        }
         if (xQueueReceive(queue_, &note_, portMAX_DELAY) == pdPASS) {
             play();
         }
@@ -61,7 +68,9 @@ void Buzzer::task()
 
 void Buzzer::playNote(const Note_s &_note)
 {
-    // no delay
+    if (queue_ == nullptr) {
+        return;
+    }
     xQueueSend(queue_, &_note, 0);
 }
 
@@ -74,6 +83,11 @@ void Buzzer::playNote(Tone_e _tone, uint16_t _dura)
 void Buzzer::playSequenceTask(void *_params)
 {
     std::unique_ptr<PlaySequenceParams_s> p(static_cast<PlaySequenceParams_s *>(_params));
+    if (p == nullptr || p->buzzer == nullptr ||
+        p->buzzer->getQueue() == nullptr || p->sequence == nullptr) {
+        vTaskDelete(nullptr);
+        return;
+    }
     for (size_t i = 0; i < p->noteNum; ++i) {
         xQueueSend(p->buzzer->getQueue(), &(p->sequence[i]), portMAX_DELAY);
         vTaskDelay(1);
@@ -83,12 +97,32 @@ void Buzzer::playSequenceTask(void *_params)
 
 void Buzzer::playSequence(const Note_s *_sequence, size_t _noteNum)
 {
-    auto p = std::make_unique<PlaySequenceParams_s>();
+    if (queue_ == nullptr || _sequence == nullptr || _noteNum == 0U) {
+        return;
+    }
+
+    if (shouldQueueSequenceInline(xTaskGetSchedulerState())) {
+        for (size_t i = 0; i < _noteNum; ++i) {
+            if (xQueueSend(queue_, &_sequence[i], 0) != pdPASS) {
+                break;
+            }
+        }
+        return;
+    }
+
+    auto p = std::unique_ptr<PlaySequenceParams_s>(
+            new (std::nothrow) PlaySequenceParams_s{});
+    if (p == nullptr) {
+        return;
+    }
     p->buzzer = this;
     p->sequence = _sequence;
     p->noteNum = _noteNum;
-    xTaskCreate(Buzzer::playSequenceTask, "PlaySequenceTask", 256, p.release(),
-                static_cast<uint8_t>(TaskPriority_e::MID5), nullptr);
+    if (xTaskCreate(Buzzer::playSequenceTask, "PlaySequenceTask", 256,
+                    p.get(), static_cast<uint8_t>(TaskPriority_e::MID5),
+                    nullptr) == pdPASS) {
+        p.release();
+    }
 }
 
 } // namespace BUZZER

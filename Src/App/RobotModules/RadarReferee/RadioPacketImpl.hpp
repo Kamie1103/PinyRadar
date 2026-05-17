@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "Crc.hpp"
+#include "RefereeProt.hpp"
 
 class RadioModeTxPacket {
 public:
@@ -74,25 +75,16 @@ static_assert(RadioModeTxPacket::LEN == sizeof(RadioModeTxPacket));
 
 class RadioJammingKeyRxPacket {
 public:
-    static constexpr uint8_t LEN = 10;
+    static constexpr uint8_t LEN = 9;
     static constexpr uint8_t ID = 0xC5;
+    static constexpr uint8_t OPPONENT_KEY_FACT_PASSWORD_CMD = '2';
+    using ProtoData_s = REFEREE::RadarAutonomousCmd_s;
 
 #pragma pack(push, 1)
-    struct ProtoData_s {
-        uint8_t passwordCmd = 0;
-        uint8_t password1 = 0;
-        uint8_t password2 = 0;
-        uint8_t password3 = 0;
-        uint8_t password4 = 0;
-        uint8_t password5 = 0;
-        uint8_t password6 = 0;
-    };
-
     union Data_u {
         Data_u() : bytes{} {}
         struct Data_s {
             uint8_t header;
-            uint8_t passwordCmd;
             uint8_t password1;
             uint8_t password2;
             uint8_t password3;
@@ -109,7 +101,12 @@ public:
     {
         Data_u::Data_s &d = _data.content;
         d.header = ID;
-        std::memcpy(&d.passwordCmd, &_protoData, sizeof(ProtoData_s));
+        d.password1 = _protoData.password1;
+        d.password2 = _protoData.password2;
+        d.password3 = _protoData.password3;
+        d.password4 = _protoData.password4;
+        d.password5 = _protoData.password5;
+        d.password6 = _protoData.password6;
         d.checksum = Get_CRC16_Check_Sum(_data.bytes, LEN - 2, CRC16_INIT);
     }
 
@@ -122,13 +119,17 @@ public:
     static void decompress(const Data_u &_data, ProtoData_s &_protoData)
     {
         if (validate(_data)) {
-            std::memcpy(&_protoData, &_data.content.passwordCmd,
-                        sizeof(ProtoData_s));
+            _protoData = {};
+            _protoData.passwordCmd = OPPONENT_KEY_FACT_PASSWORD_CMD;
+            _protoData.password1 = _data.content.password1;
+            _protoData.password2 = _data.content.password2;
+            _protoData.password3 = _data.content.password3;
+            _protoData.password4 = _data.content.password4;
+            _protoData.password5 = _data.content.password5;
+            _protoData.password6 = _data.content.password6;
         }
     }
 };
-static_assert(sizeof(RadioJammingKeyRxPacket::ProtoData_s) ==
-              RadioJammingKeyRxPacket::LEN - 3);
 static_assert(RadioJammingKeyRxPacket::LEN ==
               sizeof(RadioJammingKeyRxPacket::Data_u));
 static_assert(RadioJammingKeyRxPacket::LEN == sizeof(RadioJammingKeyRxPacket));
@@ -313,6 +314,6 @@ static_assert(RadioInfoWaveRxPacket::LEN == sizeof(RadioInfoWaveRxPacket));
 
 namespace RADAR_REFEREE::DebugData {
 extern RadioModeTxPacket::ProtoData_s radioModeTx;
-extern RadioJammingKeyRxPacket::ProtoData_s radioJammingKeyRx;
+extern REFEREE::RadarAutonomousCmd_s radarAutonomousCmdRx;
 extern RadioInfoWaveRxPacket::ProtoData_s radioInfoWaveRx;
 } // namespace RADAR_REFEREE::DebugData

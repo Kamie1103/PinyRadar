@@ -18,6 +18,7 @@ constexpr uint16_t ACTIVE_ANGLE_REPLY_CYCLE_10MS = 1;
 MTMotor::MTMotor(const char _name[16], InitConfig_s _config)
         : IMotor(_name, _config), rxStream_(xMessageBufferCreate(64))
 {
+    rxMutex_ = xSemaphoreCreateMutex();
     this->cmd_.clear();
 }
 
@@ -28,6 +29,10 @@ MTMotor::~MTMotor()
     if (rxStream_ != nullptr) {
         vMessageBufferDelete(rxStream_);
         rxStream_ = nullptr;
+    }
+    if (rxMutex_ != nullptr) {
+        vSemaphoreDelete(rxMutex_);
+        rxMutex_ = nullptr;
     }
     this->cancelMotor();
 }
@@ -59,7 +64,7 @@ void MTMotor::registerRecvCallback(uint16_t _rxId)
                                      [this](const uint8_t *_rxBuf) {
                                          BaseType_t woken = pdFALSE;
                                          xMessageBufferSendFromISR(this->rxStream_, (void *)_rxBuf, 8, &woken);
-                                         (void)woken;
+                                         portYIELD_FROM_ISR(woken);
                                      });
 }
 
@@ -83,10 +88,28 @@ bool MTMotor::sendCommand(Command_e _cmd, std::array<uint8_t, 8> &_txBuf)
 bool MTMotor::sendCommandAndWait(Command_e _cmd, std::array<uint8_t, 8> &_txBuf,
                                  uint32_t _timeoutMs)
 {
-    if (!sendCommand(_cmd, _txBuf)) {
+    const TickType_t timeoutTicks = pdMS_TO_TICKS(_timeoutMs);
+    if (rxMutex_ != nullptr && xSemaphoreTake(rxMutex_, timeoutTicks) != pdTRUE) {
         return false;
     }
-    return waitResponse(_cmd, _timeoutMs);
+
+    uint8_t staleData[8] = { 0 };
+    while (xMessageBufferReceive(rxStream_, staleData, sizeof(staleData), 0) == sizeof(staleData)) {
+        AUX_.recvCnt++;
+        parse(staleData);
+    }
+
+    if (!sendCommand(_cmd, _txBuf)) {
+        if (rxMutex_ != nullptr) {
+            xSemaphoreGive(rxMutex_);
+        }
+        return false;
+    }
+    const bool result = waitResponse(_cmd, _timeoutMs);
+    if (rxMutex_ != nullptr) {
+        xSemaphoreGive(rxMutex_);
+    }
+    return result;
 }
 
 bool MTMotor::waitResponse(Command_e _cmd, uint32_t _timeoutMs)
@@ -201,7 +224,7 @@ bool MTMotor::parse(const uint8_t *_rxBuf)
                 (static_cast<uint32_t>(_rxBuf[6]) << 16) |
                 (static_cast<uint32_t>(_rxBuf[7]) << 24));
         multiAngleDeg_ = multiTurnAngleRawToDegrees(angleRaw);
-        multiTurnAngleFeedbackReady_ = true;
+        noteMultiTurnAngleFeedback(xTaskGetTickCount());
         updateMultiTurnPositionState(static_cast<float>(multiAngleDeg_));
         break;
     }
@@ -223,6 +246,8 @@ bool MTMotor::parse(const uint8_t *_rxBuf)
 
 void MTMotor::parseStatus2(const uint8_t *_rxBuf)
 {
+    refreshMultiTurnAngleFeedbackState(xTaskGetTickCount());
+
     FeedbackState2_s fb{};
     std::memcpy(&fb, _rxBuf, sizeof(fb));
 
@@ -240,6 +265,40 @@ void MTMotor::parseStatus2(const uint8_t *_rxBuf)
     if (!preferMultiTurnAngleFeedback_ || !multiTurnAngleFeedbackReady_) {
         updateSingleTurnPositionState(static_cast<float>(fb.pos));
     }
+}
+
+void MTMotor::refreshActiveAngleReply(uint32_t _now)
+{
+    if (!activeAngleReplyDesired_) {
+        return;
+    }
+
+    if (!activeAngleReplyRefreshDue(
+                _now, lastActiveAngleReplyTick_,
+                pdMS_TO_TICKS(ACTIVE_ANGLE_REPLY_REFRESH_MS))) {
+        return;
+    }
+
+    static_cast<void>(setActiveReplyAngle(true, ACTIVE_ANGLE_REPLY_CYCLE_10MS));
+}
+
+void MTMotor::refreshMultiTurnAngleFeedbackState(uint32_t _now)
+{
+    if (!multiTurnAngleFeedbackReady_) {
+        return;
+    }
+
+    if (multiTurnAngleFeedbackExpired(
+                _now, lastMultiTurnAngleFeedbackTick_,
+                pdMS_TO_TICKS(MULTI_TURN_ANGLE_FEEDBACK_TIMEOUT_MS))) {
+        multiTurnAngleFeedbackReady_ = false;
+    }
+}
+
+void MTMotor::noteMultiTurnAngleFeedback(uint32_t _now)
+{
+    lastMultiTurnAngleFeedbackTick_ = _now;
+    multiTurnAngleFeedbackReady_ = true;
 }
 
 void MTMotor::updateKinematicState(float _speedDps, float _angleDeg)
@@ -396,10 +455,18 @@ void MTMotor::torqueCtrl(std::array<uint8_t, 8> &_txBuf,
 
 MotorTypeDef_e MTMotor::update()
 {
+    refreshMultiTurnAngleFeedbackState(xTaskGetTickCount());
+
     uint8_t rxData[8];
-    while (xMessageBufferReceive(rxStream_, rxData, 8, 0) == 8) {
-        AUX_.recvCnt++;
-        parse(rxData);
+    const bool rxLocked = rxMutex_ != nullptr && xSemaphoreTake(rxMutex_, 0) == pdTRUE;
+    if (rxLocked || rxMutex_ == nullptr) {
+        while (xMessageBufferReceive(rxStream_, rxData, 8, 0) == 8) {
+            AUX_.recvCnt++;
+            parse(rxData);
+        }
+        if (rxLocked) {
+            xSemaphoreGive(rxMutex_);
+        }
     }
     calcRecvFreq();
 
@@ -407,7 +474,9 @@ MotorTypeDef_e MTMotor::update()
     this->parseCmd();
     taskEXIT_CRITICAL();
 
-    return ctrl();
+    const MotorTypeDef_e status = ctrl();
+    refreshActiveAngleReply(xTaskGetTickCount());
+    return status;
 }
 
 void MTMotor::overrideReductionRatio(float _newReductionRatio)
@@ -503,6 +572,29 @@ bool MTMotor::readPIDs()
     });
 }
 
+bool MTMotor::requestWritePIDToRam(PIDIndex_e _index, float _value)
+{
+    std::array<uint8_t, 8> tx{};
+    tx[1] = static_cast<uint8_t>(_index);
+
+    uint32_t raw = 0;
+    std::memcpy(&raw, &_value, sizeof(raw));
+    tx[4] = static_cast<uint8_t>(raw);
+    tx[5] = static_cast<uint8_t>(raw >> 8);
+    tx[6] = static_cast<uint8_t>(raw >> 16);
+    tx[7] = static_cast<uint8_t>(raw >> 24);
+
+    if (!sendCommand(Command_e::WRITE_PID_RAM, tx)) {
+        return false;
+    }
+
+    const auto idx = static_cast<size_t>(_index);
+    if (idx < pids_.size()) {
+        pids_[idx] = _value;
+    }
+    return true;
+}
+
 bool MTMotor::writePIDToRam(PIDIndex_e _index, float _value)
 {
     std::array<uint8_t, 8> tx{};
@@ -538,7 +630,7 @@ bool MTMotor::writePIDToRom(PIDIndex_e _index, float _value)
     tx[6] = static_cast<uint8_t>(raw >> 16);
     tx[7] = static_cast<uint8_t>(raw >> 24);
 
-    if (!sendCommandAndWait(Command_e::WRITE_PID_ROM, tx)) {
+    if (!sendCommandAndWait(Command_e::WRITE_PID_ROM, tx, 500)) {
         return false;
     }
 
@@ -634,13 +726,13 @@ bool MTMotor::writeEncoderZeroToRom(uint32_t _offset)
     tx[5] = static_cast<uint8_t>(_offset >> 8);
     tx[6] = static_cast<uint8_t>(_offset >> 16);
     tx[7] = static_cast<uint8_t>(_offset >> 24);
-    return sendCommandAndWait(Command_e::WRITE_ZERO_POINT, tx);
+    return sendCommandAndWait(Command_e::WRITE_ZERO_POINT, tx, 500);
 }
 
 bool MTMotor::setCurrentAsEncoderZero()
 {
     std::array<uint8_t, 8> tx{};
-    return sendCommandAndWait(Command_e::SET_CURRENT_AS_ZERO, tx);
+    return sendCommandAndWait(Command_e::SET_CURRENT_AS_ZERO, tx, 500);
 }
 
 bool MTMotor::setActiveReplyAngle(bool _enable, uint16_t _cycle10Ms)
@@ -651,11 +743,11 @@ bool MTMotor::setActiveReplyAngle(bool _enable, uint16_t _cycle10Ms)
     tx[3] = static_cast<uint8_t>(_cycle10Ms);
     tx[4] = static_cast<uint8_t>(_cycle10Ms >> 8);
     const bool sent = sendCommand(Command_e::ACTIVE_REPLY, tx);
-    if (sent) {
-        preferMultiTurnAngleFeedback_ = _enable;
-        if (!_enable) {
-            multiTurnAngleFeedbackReady_ = false;
-        }
+    lastActiveAngleReplyTick_ = xTaskGetTickCount();
+    activeAngleReplyDesired_ = _enable;
+    preferMultiTurnAngleFeedback_ = _enable;
+    if (!_enable) {
+        multiTurnAngleFeedbackReady_ = false;
     }
     return sent;
 }

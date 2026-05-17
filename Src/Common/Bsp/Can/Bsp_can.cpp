@@ -1,5 +1,7 @@
 #include "Bsp_can.hpp"
 #include "Soc.hpp"
+#include "FreeRTOS.h"
+#include "task.h"
 
 extern canHandle HCAN1;
 extern canHandle HCAN2;
@@ -24,6 +26,12 @@ HAL_StatusTypeDef Can::registerCallback(canHandle *_hcan, uint32_t _stdid, callb
 {
     struct Handler_s temp = { .stdid = _stdid, .func = _pCallback };
     if (_hcan == &HCAN1) {
+        for (uint8_t i = 0; i < can1cnt; i++) {
+            if (cbTable1[i].stdid == _stdid) {
+                cbTable1[i] = temp;
+                return HAL_OK;
+            }
+        }
         if (can1cnt < MAX_RECV_DEVICE) {
             cbTable1[can1cnt] = temp;
             can1cnt++;
@@ -32,6 +40,12 @@ HAL_StatusTypeDef Can::registerCallback(canHandle *_hcan, uint32_t _stdid, callb
             return HAL_ERROR;
         }
     } else if (_hcan == &HCAN2) {
+        for (uint8_t i = 0; i < can2cnt; i++) {
+            if (cbTable2[i].stdid == _stdid) {
+                cbTable2[i] = temp;
+                return HAL_OK;
+            }
+        }
         if (can2cnt < MAX_RECV_DEVICE) {
             cbTable2[can2cnt] = temp;
             can2cnt++;
@@ -41,6 +55,12 @@ HAL_StatusTypeDef Can::registerCallback(canHandle *_hcan, uint32_t _stdid, callb
         }
 #if SOC_CAN_NUM == 3
     } else if (_hcan == &HCAN3) {
+        for (uint8_t i = 0; i < can3cnt; i++) {
+            if (cbTable3[i].stdid == _stdid) {
+                cbTable3[i] = temp;
+                return HAL_OK;
+            }
+        }
         if (can3cnt < MAX_RECV_DEVICE) {
             cbTable3[can3cnt] = temp;
             can3cnt++;
@@ -58,14 +78,22 @@ void Can::unregisterCallback(canHandle *_hcan, uint32_t _stdid)
     if (_hcan == &HCAN1) {
         for (uint8_t i = 0; i < can1cnt; i++) {
             if (cbTable1[i].stdid == _stdid) {
-                cbTable1[i].func = nullptr;
+                for (uint8_t j = i + 1; j < can1cnt; j++) {
+                    cbTable1[j - 1] = cbTable1[j];
+                }
+                can1cnt--;
+                cbTable1[can1cnt] = {};
                 break;
             }
         }
     } else if (_hcan == &HCAN2) {
         for (uint8_t i = 0; i < can2cnt; i++) {
             if (cbTable2[i].stdid == _stdid) {
-                cbTable2[i].func = nullptr;
+                for (uint8_t j = i + 1; j < can2cnt; j++) {
+                    cbTable2[j - 1] = cbTable2[j];
+                }
+                can2cnt--;
+                cbTable2[can2cnt] = {};
                 break;
             }
         }
@@ -73,7 +101,11 @@ void Can::unregisterCallback(canHandle *_hcan, uint32_t _stdid)
     } else if (_hcan == &HCAN3) {
         for (uint8_t i = 0; i < can3cnt; i++) {
             if (cbTable3[i].stdid == _stdid) {
-                cbTable3[i].func = nullptr;
+                for (uint8_t j = i + 1; j < can3cnt; j++) {
+                    cbTable3[j - 1] = cbTable3[j];
+                }
+                can3cnt--;
+                cbTable3[can3cnt] = {};
                 break;
             }
         }
@@ -142,6 +174,8 @@ void Can::recordErrorStatus(canHandle *_hcan, uint32_t _errorStatus)
 
 #define DLC(n) FDCAN_DLC_BYTES_##n
 
+constexpr uint32_t INVALID_FDCAN_DLC = 0xFFFFFFFFU;
+
 constexpr uint32_t FDCAN_ERROR_NOTIFY_MASK =
         FDCAN_IT_RAM_ACCESS_FAILURE |
         FDCAN_IT_ERROR_LOGGING_OVERFLOW |
@@ -166,6 +200,16 @@ const DlcTable_s dlc[] = {
     { .dlc = 24, .bytes = DLC(24) }, { .dlc = 32, .bytes = DLC(32) }, { .dlc = 48, .bytes = DLC(48) },
     { .dlc = 64, .bytes = DLC(64) },
 };
+
+uint32_t fdcanDlcBytesForLength(uint32_t _len)
+{
+    for (const auto &entry : dlc) {
+        if (entry.dlc == _len) {
+            return entry.bytes;
+        }
+    }
+    return INVALID_FDCAN_DLC;
+}
 
 HAL_StatusTypeDef fdcanFilterInit(FDCAN_HandleTypeDef *_hcan, uint8_t _fifo)
 {
@@ -209,18 +253,29 @@ HAL_StatusTypeDef Can::initSelf(canHandle *_hcan, uint32_t _fifo)
 
 HAL_StatusTypeDef Can::transmitData(canHandle *_hcan, uint16_t _stdid, uint8_t *_tx_data, uint32_t _len)
 {
+    const uint32_t dataLength = fdcanDlcBytesForLength(_len);
+    if (_hcan == nullptr || (_tx_data == nullptr && _len > 0U) || _len > 8U ||
+        dataLength == INVALID_FDCAN_DLC) {
+        if (Stats_s *stats = mutableStats(_hcan); stats != nullptr) {
+            ++stats->txFailCount;
+        }
+        return HAL_ERROR;
+    }
+
     HAL_StatusTypeDef result = HAL_OK;
     FDCAN_TxHeaderTypeDef txHeader;
     txHeader.Identifier = _stdid;
     txHeader.IdType = FDCAN_STANDARD_ID;
     txHeader.TxFrameType = FDCAN_DATA_FRAME;
-    txHeader.DataLength = dlc[_len].bytes;
+    txHeader.DataLength = dataLength;
     txHeader.ErrorStateIndicator = FDCAN_ESI_ACTIVE;
     txHeader.BitRateSwitch = FDCAN_BRS_OFF;
     txHeader.FDFormat = FDCAN_CLASSIC_CAN;
     txHeader.TxEventFifoControl = FDCAN_NO_TX_EVENTS;
     txHeader.MessageMarker = 0;
+    taskENTER_CRITICAL();
     result = HAL_FDCAN_AddMessageToTxFifoQ(_hcan, &txHeader, _tx_data);
+    taskEXIT_CRITICAL();
     if (result != HAL_OK) {
         if (Stats_s *stats = mutableStats(_hcan); stats != nullptr) {
             ++stats->txFailCount;
@@ -231,39 +286,46 @@ HAL_StatusTypeDef Can::transmitData(canHandle *_hcan, uint16_t _stdid, uint8_t *
 
 HAL_StatusTypeDef Can::transmitBrsData(canHandle *_hcan, uint16_t _stdid, uint8_t *_tx_data, uint32_t _len)
 {
+    const uint32_t dataLength = fdcanDlcBytesForLength(_len);
+    if (_hcan == nullptr || (_tx_data == nullptr && _len > 0U) || dataLength == INVALID_FDCAN_DLC) {
+        if (Stats_s *stats = mutableStats(_hcan); stats != nullptr) {
+            ++stats->txFailCount;
+        }
+        return HAL_ERROR;
+    }
+
+    HAL_StatusTypeDef result = HAL_OK;
+    bool txFifoFull = false;
+    taskENTER_CRITICAL();
     if (HAL_FDCAN_GetTxFifoFreeLevel(_hcan) > 0) {
-        HAL_StatusTypeDef result = HAL_OK;
         FDCAN_TxHeaderTypeDef txHeader;
         txHeader.Identifier = _stdid;
         txHeader.IdType = FDCAN_STANDARD_ID;
         txHeader.TxFrameType = FDCAN_DATA_FRAME;
-        txHeader.DataLength = dlc[_len].bytes;
+        txHeader.DataLength = dataLength;
         txHeader.ErrorStateIndicator = FDCAN_ESI_ACTIVE;
         txHeader.BitRateSwitch = FDCAN_BRS_ON;
         txHeader.FDFormat = FDCAN_FD_CAN;
         txHeader.TxEventFifoControl = FDCAN_NO_TX_EVENTS;
         txHeader.MessageMarker = 0;
         result = HAL_FDCAN_AddMessageToTxFifoQ(_hcan, &txHeader, _tx_data);
-        if (result != HAL_OK) {
-            if (Stats_s *stats = mutableStats(_hcan); stats != nullptr) {
-                ++stats->txFailCount;
-            }
-        }
-        return result;
     } else {
+        txFifoFull = true;
         uint32_t txFifoRequest = HAL_FDCAN_GetLatestTxFifoQRequestBuffer(_hcan);
         if (HAL_FDCAN_IsTxBufferMessagePending(_hcan, txFifoRequest)) {
-            if (Stats_s *stats = mutableStats(_hcan); stats != nullptr) {
-                ++stats->txFailCount;
-            }
-            return HAL_FDCAN_AbortTxRequest(_hcan, txFifoRequest);
+            result = HAL_FDCAN_AbortTxRequest(_hcan, txFifoRequest);
         } else {
-            if (Stats_s *stats = mutableStats(_hcan); stats != nullptr) {
-                ++stats->txFailCount;
-            }
-            return HAL_ERROR;
+            result = HAL_ERROR;
         }
     }
+    taskEXIT_CRITICAL();
+
+    if (txFifoFull || result != HAL_OK) {
+        if (Stats_s *stats = mutableStats(_hcan); stats != nullptr) {
+            ++stats->txFailCount;
+        }
+    }
+    return result;
 }
 
 void Can::checkBus(canHandle *_hfdcan)
@@ -281,31 +343,37 @@ void Can::checkBus(canHandle *_hfdcan)
 
 inline void Can::callbackFromISR(canHandle *_hcan, uint32_t _rxFifo)
 {
-    uint8_t rxData[8];
-    canHeader rxHeader;
-    if (HAL_FDCAN_GetRxMessage(_hcan, _rxFifo, &rxHeader, rxData) != HAL_OK) {
-        return;
-    }
+    while (HAL_FDCAN_GetRxFifoFillLevel(_hcan, _rxFifo) > 0U) {
+        uint8_t rxData[8];
+        canHeader rxHeader;
+        if (HAL_FDCAN_GetRxMessage(_hcan, _rxFifo, &rxHeader, rxData) !=
+            HAL_OK) {
+            return;
+        }
 
-    if (_hcan == &HCAN1) {
-        for (uint8_t i = 0; i < can1cnt; i++) {
-            if (cbTable1[i].stdid == rxHeader.Identifier) {
-                cbTable1[i].func(rxData);
-                break;
+        if (_hcan == &HCAN1) {
+            for (uint8_t i = 0; i < can1cnt; i++) {
+                if (cbTable1[i].stdid == rxHeader.Identifier &&
+                    cbTable1[i].func) {
+                    cbTable1[i].func(rxData);
+                    break;
+                }
             }
-        }
-    } else if (_hcan == &HCAN2) {
-        for (uint8_t i = 0; i < can2cnt; i++) {
-            if (cbTable2[i].stdid == rxHeader.Identifier) {
-                cbTable2[i].func(rxData);
-                break;
+        } else if (_hcan == &HCAN2) {
+            for (uint8_t i = 0; i < can2cnt; i++) {
+                if (cbTable2[i].stdid == rxHeader.Identifier &&
+                    cbTable2[i].func) {
+                    cbTable2[i].func(rxData);
+                    break;
+                }
             }
-        }
-    } else if (_hcan == &HCAN3) {
-        for (uint8_t i = 0; i < can3cnt; i++) {
-            if (cbTable3[i].stdid == rxHeader.Identifier) {
-                cbTable3[i].func(rxData);
-                break;
+        } else if (_hcan == &HCAN3) {
+            for (uint8_t i = 0; i < can3cnt; i++) {
+                if (cbTable3[i].stdid == rxHeader.Identifier &&
+                    cbTable3[i].func) {
+                    cbTable3[i].func(rxData);
+                    break;
+                }
             }
         }
     }
@@ -370,6 +438,13 @@ HAL_StatusTypeDef Can::initSelf(canHandle *_hcan, uint32_t _fifo)
 
 HAL_StatusTypeDef Can::transmitData(canHandle *_hcan, uint16_t _stdid, uint8_t *_txData, uint32_t _len)
 {
+    if (_hcan == nullptr || (_txData == nullptr && _len > 0U) || _len > 8U) {
+        if (Stats_s *stats = mutableStats(_hcan); stats != nullptr) {
+            ++stats->txFailCount;
+        }
+        return HAL_ERROR;
+    }
+
     CAN_TxHeaderTypeDef txHeader;
     uint32_t canMailbox;
     txHeader.DLC = _len;
@@ -377,7 +452,9 @@ HAL_StatusTypeDef Can::transmitData(canHandle *_hcan, uint16_t _stdid, uint8_t *
     txHeader.RTR = CAN_RTR_DATA;
     txHeader.StdId = _stdid;
     txHeader.TransmitGlobalTime = DISABLE;
+    taskENTER_CRITICAL();
     HAL_StatusTypeDef result = HAL_CAN_AddTxMessage(_hcan, &txHeader, _txData, &canMailbox);
+    taskEXIT_CRITICAL();
     if (result != HAL_OK) {
         if (Stats_s *stats = mutableStats(_hcan); stats != nullptr) {
             ++stats->txFailCount;
@@ -388,23 +465,28 @@ HAL_StatusTypeDef Can::transmitData(canHandle *_hcan, uint16_t _stdid, uint8_t *
 
 void Can::callbackFromISR(canHandle *_hcan, uint32_t _rxFifo)
 {
-    uint8_t rxData[8];
-    canHeader rxHeader;
-    if (HAL_CAN_GetRxMessage(_hcan, _rxFifo, &rxHeader, rxData) != HAL_OK) {
-        return;
-    }
-    if (_hcan == &HCAN1) {
-        for (uint8_t i = 0; i < can1cnt; i++) {
-            if (cbTable1[i].stdid == rxHeader.StdId) {
-                cbTable1[i].func(rxData);
-                break;
-            }
+    while (HAL_CAN_GetRxFifoFillLevel(_hcan, _rxFifo) > 0U) {
+        uint8_t rxData[8];
+        canHeader rxHeader;
+        if (HAL_CAN_GetRxMessage(_hcan, _rxFifo, &rxHeader, rxData) !=
+            HAL_OK) {
+            return;
         }
-    } else if (_hcan == &HCAN2) {
-        for (uint8_t i = 0; i < can2cnt; i++) {
-            if (cbTable2[i].stdid == rxHeader.StdId) {
-                cbTable2[i].func(rxData);
-                break;
+        if (_hcan == &HCAN1) {
+            for (uint8_t i = 0; i < can1cnt; i++) {
+                if (cbTable1[i].stdid == rxHeader.StdId &&
+                    cbTable1[i].func) {
+                    cbTable1[i].func(rxData);
+                    break;
+                }
+            }
+        } else if (_hcan == &HCAN2) {
+            for (uint8_t i = 0; i < can2cnt; i++) {
+                if (cbTable2[i].stdid == rxHeader.StdId &&
+                    cbTable2[i].func) {
+                    cbTable2[i].func(rxData);
+                    break;
+                }
             }
         }
     }

@@ -1,0 +1,3 @@
+D:\PROJECT\Piny\PinyRadar\Src\Utils\Vofa\Vofa.cpp:6:6:void Vofa::init(UART_HandleTypeDef*, DMA_HandleTypeDef*)	24	static
+D:\PROJECT\Piny\PinyRadar\Src\Utils\Vofa\Vofa.cpp:15:6:)	28	static
+D:/PROJECT/Piny/PinyRadar/Src/Utils/Singleton/Singleton.hpp:19:21:static Derived& Singleton<Derived>::instance() [with Derived = Dma]	4	static

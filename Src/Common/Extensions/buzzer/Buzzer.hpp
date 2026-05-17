@@ -8,7 +8,12 @@
 
 namespace BUZZER {
 
-class Buzzer : public Task<Buzzer, 128> {
+inline constexpr bool shouldQueueSequenceInline(BaseType_t _schedulerState)
+{
+    return _schedulerState != taskSCHEDULER_RUNNING;
+}
+
+class Buzzer : public Task<Buzzer, 256> {
     static constexpr uint32_t PSC = 100;
     struct PlaySequenceParams_s {
         Buzzer *buzzer;

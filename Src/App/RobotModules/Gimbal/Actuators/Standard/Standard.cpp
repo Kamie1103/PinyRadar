@@ -142,7 +142,9 @@ bool syncPidTargetToRam(MTMotor *_motor, const MotorPidDebug_s &_desired,
         return false;
     }
 
-    static_cast<void>(_motor->writePIDToRam(index, value));
+    if (!_motor->requestWritePIDToRam(index, value)) {
+        return false;
+    }
     updatePidField(_synced, index, value);
     return true;
 }
@@ -344,8 +346,8 @@ void Standard::pullControlState(void *_param)
 {
     if (DebugData::overrideStateEnable) {
         controlStateCmd_ = DebugData::overrideState;
-        rcYawInput_ = 0.0f;
-        rcPitchInput_ = 0.0f;
+        rcYawTargetRad_ = 0.0f;
+        rcPitchTargetRad_ = 0.0f;
         msg.state = controlStateCmd_;
         return;
     }
@@ -364,9 +366,8 @@ void Standard::pullControlState(void *_param)
 
     if (hasNewMsg) {
         controlStateCmd_ = latestMsg.state;
-        // Store RC joystick input for RUN state manual control
-        rcYawInput_ = latestMsg.yaw;
-        rcPitchInput_ = latestMsg.pitch;
+        rcYawTargetRad_ = latestMsg.yaw;
+        rcPitchTargetRad_ = latestMsg.pitch;
     }
     msg.state = controlStateCmd_;
 }
@@ -837,15 +838,10 @@ void Standard::runPositionControl()
         return;
     }
 
-    // RC manual control path: joystick increments position target
+    // RC manual control path: LD/RD knobs provide absolute position targets.
     if (controlStateCmd_ == FSMState_e::RUN) {
-        const uint32_t elapsedTicks = now - lastControlTick_;
-        const float dtSec = static_cast<float>(elapsedTicks) / 1000.0f;
-
-        // Apply RC joystick as position increment (velocity-style control)
-        targetYawRad_ += rcYawInput_ * RC_YAW_SENSITIVITY_RADPS * dtSec;
-        targetPitchRad_ += rcPitchInput_ * RC_PITCH_SENSITIVITY_RADPS * dtSec;
-
+        targetYawRad_ = rcYawTargetRad_;
+        targetPitchRad_ = rcPitchTargetRad_;
         clampTargets();
         motors_.pitch->cmdPosVel(targetPitchRad_, RC_MAX_SPEED_RADPS,
                                  PITCH_LIMIT_MIN_RAD, PITCH_LIMIT_MAX_RAD);
@@ -929,10 +925,12 @@ void Standard::update(void *_param)
     refreshDebugMotorData();
     pullControlState(_param);
 
-    // Auto-promote to AUTO when vision is online, unless RC forces STOP
-    if (controlStateCmd_ != FSMState_e::STOP &&
-        vision.onlineWithin(VISION_RX_TIMEOUT_MS)) {
-        controlStateCmd_ = FSMState_e::AUTO;
+    const auto &pcCtrl = vision.data();
+    const FSMState_e promotedState = resolveVisionPromotedState(
+            controlStateCmd_, vision.onlineWithin(VISION_RX_TIMEOUT_MS),
+            pcCtrl.setzero, pcCtrl.enable);
+    if (promotedState != controlStateCmd_) {
+        controlStateCmd_ = promotedState;
         msg.state = controlStateCmd_;
     }
 

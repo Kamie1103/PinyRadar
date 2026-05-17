@@ -2,10 +2,10 @@
 #include <cstring>
 
 ET08A::ET08A(UART_HandleTypeDef *_huart, EventGroupHandle_t &_event, uint32_t _eventBit)
-        : RemoteControl(_huart, 2 * FRAME_LENGTH, _event)
+        : RemoteControl(_huart, 3 * FRAME_LENGTH, _event)
 {
     // Should be executed after MX_USARTx_UART_Init()
-    uart_.recvDmaMultiBufInit((uint32_t *)buf_, 2 * FRAME_LENGTH);
+    uart_.recvDmaMultiBufInit(buf_ + FRAME_LENGTH, 2 * FRAME_LENGTH);
     uart_.registerCallback([this, _eventBit](UART_HandleTypeDef *_huart, uint16_t _dataLength) {
         callBackFromISR(_huart, _dataLength, _eventBit);
     });
@@ -21,29 +21,22 @@ ET08A::~ET08A()
 
 void ET08A::callBackFromISR(UART_HandleTypeDef *_huart, uint16_t _pos, uint32_t _eventBit)
 {
-    (void)_pos;
-    uint16_t size = _huart->RxXferCount;
     // NOLINTBEGIN(readability-redundant-casting)
-    if (((((DMA_Stream_TypeDef *)_huart->hdmarx->Instance)->CR) & DMA_SxCR_CT) == RESET) {
+    auto *dmaStream = (DMA_Stream_TypeDef *)_huart->hdmarx->Instance;
+    if (_pos != FRAME_LENGTH) {
         __HAL_DMA_DISABLE(_huart->hdmarx);
-        ((DMA_Stream_TypeDef *)_huart->hdmarx->Instance)->CR |= DMA_SxCR_CT;
-        __HAL_DMA_SET_COUNTER(_huart->hdmarx, 2 * FRAME_LENGTH);
-        if (size == FRAME_LENGTH) {
-            if (buf_[0] == 0x0f) {
-                xEventGroupSetBitsFromISR(event_, _eventBit, nullptr);
-            }
-        }
-    } else {
-        __HAL_DMA_DISABLE(_huart->hdmarx);
-        ((DMA_Stream_TypeDef *)_huart->hdmarx->Instance)->CR &= ~(DMA_SxCR_CT);
-        __HAL_DMA_SET_COUNTER(_huart->hdmarx, 2 * FRAME_LENGTH);
-        if (size == FRAME_LENGTH) {
-            if (buf_[0] == 0x0f) {
-                xEventGroupSetBitsFromISR(event_, _eventBit, nullptr);
-            }
-        }
+        __HAL_DMA_SET_COUNTER(_huart->hdmarx, FRAME_LENGTH);
+        __HAL_DMA_ENABLE(_huart->hdmarx);
+        return;
     }
-    __HAL_DMA_ENABLE(_huart->hdmarx);
+
+    uint8_t *dmaBuf = buf_ + FRAME_LENGTH;
+    const bool dmaWritingM1 = (dmaStream->CR & DMA_SxCR_CT) != RESET;
+    const uint8_t *completedBuf = dmaWritingM1 ? dmaBuf : (dmaBuf + FRAME_LENGTH);
+    std::memcpy(buf_, completedBuf, FRAME_LENGTH);
+    if (buf_[0] == 0x0f) {
+        xEventGroupSetBitsFromISR(event_, _eventBit, nullptr);
+    }
     // NOLINTEND(readability-redundant-casting)
 }
 
@@ -66,7 +59,8 @@ void ET08A::parse()
     data_.switchLeft = static_cast<Sw_e>(sbus_.ch[4]);
     data_.switchRight = static_cast<Sw_e>(sbus_.ch[5]);
 
-    data_.wheel = sbus_.ch[6];
+    data_.ld = sbus_.ch[6];
+    data_.rd = sbus_.ch[7];
 
     rxLostCnt_ = 0;
 }

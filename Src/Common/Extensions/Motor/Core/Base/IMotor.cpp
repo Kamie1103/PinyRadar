@@ -81,7 +81,9 @@ MotorTypeDef_e IMotor::cmd(MotorCmdType_e _type)
     if (_type == MotorCmdType_e::ON || _type == MotorCmdType_e::OFF) {
         CmdBus_s cmd = {};
         cmd.cmdType = _type;
+        taskENTER_CRITICAL();
         memcpy(&AUX_.cmdBuf, &cmd, sizeof(CmdBus_s));
+        taskEXIT_CRITICAL();
         return 0;
     } else {
         LOG::error("IMotor", " %s: none of cmd are supported in this function except ON and OFF", regInfo_.name);
@@ -91,7 +93,9 @@ MotorTypeDef_e IMotor::cmd(MotorCmdType_e _type)
 
 MotorTypeDef_e IMotor::cmdProto(CmdBus_s &_cmd)
 {
+    taskENTER_CRITICAL();
     memcpy(&AUX_.cmdBuf, &_cmd, sizeof(CmdBus_s));
+    taskEXIT_CRITICAL();
     return 0;
 }
 

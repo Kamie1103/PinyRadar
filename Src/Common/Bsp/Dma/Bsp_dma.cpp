@@ -66,4 +66,26 @@ void *Dma::ram_alloc(size_t _size, DmaRam_e _ram)
     return nullptr;
 }
 
-void Dma::ram_free(void *_ptr) { free(_ptr); }
+void Dma::ram_free(void *_ptr)
+{
+    if (_ptr == nullptr) {
+        return;
+    }
+
+    const auto addr = reinterpret_cast<uintptr_t>(_ptr);
+#ifdef SOC_DMA_SRAM
+    if (addr >= static_cast<uintptr_t>(SOC_DMA_SRAM) && addr < static_cast<uintptr_t>(SOC_DMA_SRAM_END)) {
+        return;
+    }
+#endif
+#ifdef SOC_DMA_SRAM_D2
+    if (addr >= static_cast<uintptr_t>(SOC_DMA_SRAM_D2) && addr < static_cast<uintptr_t>(SOC_DMA_SRAM_D2_END)) {
+        return;
+    }
+#endif
+#ifdef SOC_DMA_RAM
+    free(_ptr);
+#else
+    (void)addr;
+#endif
+}

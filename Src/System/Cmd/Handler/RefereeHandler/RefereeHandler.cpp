@@ -21,21 +21,25 @@ void RefereeHandler::handle()
     rx.readRefereeData();
     rx.rxFreqCalc();
 
-    msg_.robotId = rx.getRefereeData().gameRobotStatus.robotId;
+    rx.snapshot(refereeData_, receivedMask_);
+    (void)receivedMask_;
+
+    msg_.robotId = refereeData_.gameRobotStatus.robotId;
 
 #if APP_USE_UI
     UI::APP::instance().client().updateID(msg_.robotId);
 #endif
 
-    msg_.remainHeat = rx.getRefereeData().gameRobotStatus.shooterHeatLimit -
-                      ((msg_.robotId % 100 == 1) ? rx.getRefereeData().powerHeatData.shooter_42mmBarrelHeat :
-                                                   rx.getRefereeData().powerHeatData.shooter_17mmBarrelHeat);
-    msg_.chassisPowerLimit = rx.getRefereeData().gameRobotStatus.chassisPowerLimit;
-    msg_.chassisPowerBuffer = rx.getRefereeData().powerHeatData.chassisPowerBuffer;
-    msg_.bulletSpeed = rx.getRefereeData().shootData.bulletSpeed;
-    msg_.currentHP = rx.getRefereeData().gameRobotStatus.currentHP;
-    msg_.gameTime = rx.getRefereeData().gameStatus.stageRemainTime;
-    msg_.isPlay = rx.getRefereeData().gameStatus.gameType == 0x01;
+    msg_.remainHeat = refereeData_.gameRobotStatus.shooterHeatLimit -
+                      ((msg_.robotId % 100 == 1) ?
+                               refereeData_.powerHeatData.shooter_42mmBarrelHeat :
+                               refereeData_.powerHeatData.shooter_17mmBarrelHeat);
+    msg_.chassisPowerLimit = refereeData_.gameRobotStatus.chassisPowerLimit;
+    msg_.chassisPowerBuffer = refereeData_.powerHeatData.chassisPowerBuffer;
+    msg_.bulletSpeed = refereeData_.shootData.bulletSpeed;
+    msg_.currentHP = refereeData_.gameRobotStatus.currentHP;
+    msg_.gameTime = refereeData_.gameStatus.stageRemainTime;
+    msg_.isPlay = refereeData_.gameStatus.gameType == 0x01;
     msg_.rxFreq = rx.getRxFreq();
 
     notify(&msg_, msgBus_->refereeQueue);

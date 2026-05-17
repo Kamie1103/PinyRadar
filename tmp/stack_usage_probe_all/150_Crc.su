@@ -1,0 +1,6 @@
+D:\PROJECT\Piny\PinyRadar\Src\Utils\Mathematica\CRC\Crc.cpp:65:9:uint8_t Get_CRC8_Check_Sum(const uint8_t*, uint16_t, uint8_t)	24	static
+D:\PROJECT\Piny\PinyRadar\Src\Utils\Mathematica\CRC\Crc.cpp:83:10:uint32_t Verify_CRC8_Check_Sum(const uint8_t*, uint16_t)	24	static
+D:\PROJECT\Piny\PinyRadar\Src\Utils\Mathematica\CRC\Crc.cpp:102:6:void Append_CRC8_Check_Sum(uint8_t*, uint16_t)	24	static
+D:\PROJECT\Piny\PinyRadar\Src\Utils\Mathematica\CRC\Crc.cpp:122:10:uint16_t Get_CRC16_Check_Sum(const uint8_t*, uint32_t, uint16_t)	32	static
+D:\PROJECT\Piny\PinyRadar\Src\Utils\Mathematica\CRC\Crc.cpp:143:10:uint32_t Verify_CRC16_Check_Sum(const uint8_t*, uint32_t)	24	static
+D:\PROJECT\Piny\PinyRadar\Src\Utils\Mathematica\CRC\Crc.cpp:162:6:void Append_CRC16_Check_Sum(uint8_t*, uint32_t)	24	static

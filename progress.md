@@ -102,3 +102,84 @@
 - User reported that the upper computer can receive `radarTx`, but embedded cannot receive `radarRx`. Added a failing-first syntax probe for `RADAR_REFEREE::DebugData::usbRxRaw`, then implemented `UsbRxRawDebug_s` to capture USB callback length/bytes, radar frame success/reject counts, and radio key/info success/reject counts.
 - `RadarLink` now records the latest raw USB callback bytes before radar parsing; `RadarLink` and `RadioLink` record accepted full frames and parser rejects without changing protocol logic.
 - Verification after USB raw debug instrumentation: the syntax probe passed, `git diff --check`, `arm-none-eabi-g++ @build/codex-standard-syntax.rsp`, `arm-none-eabi-g++ @build/codex-vision-syntax.rsp`, and `cmake --build build` returned success. Memory use: DTCMRAM 115560 B / 128 KB, RAM 49312 B / 128 KB, FLASH 282292 B / 896 KB. `ctest --test-dir build --output-on-failure` still reports no registered tests.
+
+## 2026-05-15 Upper Computer To Referee Serial Path Audit
+- User asked to check whether upper-computer receive through referee UART transmit is connected and whether the sent data matches the protocol/PDF plus interaction-data bandwidth constraints.
+- Started a read-only audit plan; no production code changes yet.
+- First dependency check command used Unix heredoc syntax in PowerShell and failed; reran with a PowerShell here-string.
+- Extracted protocol constraints from the local PDF: `0x0301` has 6-byte interaction header and 112-byte content limit, `0x0121` is an 8-byte radar command struct, `0x0305` map data is 48 bytes at 5 Hz, and aggregate `0x0301` uplink frequency is 30 Hz.
+- Traced the active build config and code path: `APP_USE_RADAR_REFEREE`, `APP_USE_COMM`, `BSP_USE_USB`, `BSP_USE_UART`, and `EXTENSION_REFEREE` are enabled; `RadarReferee` is constructed and scheduled by `AppManager`.
+- Confirmed `Usb` stores callbacks in a vector and fans out received CDC bytes to all callbacks, so `RadarLink` and `RadioLink` receive paths do not overwrite each other.
+- Found the current frames are structurally correct for `0x0305`, `0x0301/0x0121`, and radio-info relay sizes/rates, but local semantic guards are missing for radar_cmd monotonic +1 and stale key retransmission.
+- Verification: `git diff --check` exited 0 with only LF-to-CRLF warnings; `cmake --build build` exited 0 with `ninja: no work to do`; `ctest --test-dir build --output-on-failure` exited 0 but reported no registered tests.
+- `git status --short` still shows pre-existing modified files plus the untracked protocol PDF; only planning files were intentionally edited during this audit.
+
+## 2026-05-15 Radar Protocol Gap Review
+- User asked to continue checking code against the communication protocol for missing or incomplete functions.
+- Re-read the local PDF command list and detailed pages for `0x020C`, `0x020E`, `0x0301/0x0121`, `0x0305`, and `0x0A01~0x0A06`.
+- Traced `RadarPacketImpl`, `RadioPacketImpl`, `RadarReferee`, `Referee`, `TxPacket`, and upper/lower markdown interface documents.
+- Found that current competition-critical internal paths are mostly wired, but several documented compatibility/feedback features remain unimplemented: populated `0x5B`, `0x5D`, `0xC6`, raw `0xA5` passthrough, upper-visible ACK/status, and duplicate cracked-key throttling.
+
+## 2026-05-15 Full Radar Referee Completion
+- User confirmed the full implementation scope: populate `0x5B`, add `0x5D`, add `0xC6`, support validated raw `0xA5` passthrough, expose upper-visible status/ACK, and throttle duplicate `password_cmd=2` keys.
+- Entered implementation using TDD discipline; production changes will follow failing tests/static probes.
+- Added RED coverage in `test/gimbal/test_gimbal_packet_flow.cpp` for `0x5D`, `0x5E`, `0xC6`, raw `0xA5`, referee-to-`0x5B` mapping, and 10-second duplicate key throttling.
+- Verified RED with an ARM syntax probe failing on missing `RadarConfigTxPacket`, `RefereeStatusTxPacket`, `RadioCommandExtRxPacket`, `makeRadarConfigFromReferee`, `makeRadarFeedbackFromReferee`, `OpponentJammingKeyThrottle`, and `RefereeRawFrameStreamAssembler`.
+- Implemented official raw-frame helpers in `Referee`, `0x5D/0x5E/0xC6` packet types, raw `0xA5` stream assembly, referee status accounting, `0x5B` population from referee data, and `password_cmd=2` duplicate throttling.
+- Re-ran the ARM syntax probe and it passed.
+- `cmake --build build` completed successfully after the full radar/referee completion changes. Memory use: DTCMRAM 108232 B / 128 KB, RAM 80032 B / 128 KB, FLASH 293956 B / 896 KB.
+- `git diff --check` passed for the touched radar/referee/test files, with only LF-to-CRLF warnings.
+- Final verification re-ran `cmake --build build` successfully with `ninja: no work to do`, re-ran the ARM syntax probe successfully, and `ctest --test-dir build --output-on-failure` returned success but reported no registered tests.
+
+## 2026-05-17 Referee USB And Cross-Task Safety Fixes
+- Started the user-requested full fix pass for remaining USB/referee concurrency issues.
+- Added a task-plan section covering USB TX ownership, nonblocking send, 512-byte HS RX packets, RadioLink snapshots, Referee receiver snapshots, and verification.
+- Root-cause evidence: `Usb::send()` previously passed caller-owned buffers directly to asynchronous CDC transmit and waited/retried in AppTask callers; `UsbTask` also re-armed H723 CDC RX after the H723 receive callback already did.
+- Batch 1 changed the USB layer so `send()` copies to an internal TX queue and returns immediately; UsbTask now transmits from an owned persistent buffer and waits for CDC `TxState` to go idle before reuse.
+- Batch 1 increased USB RX queue packet size from 64 to 512 bytes and kept task-side CDC receive re-arm only for `SOC_USB_FS`, avoiding duplicate H723 re-arm.
+- Verification after Batch 1: `cmake --build build --target PinyCore` completed successfully.
+- Batch 2 replaced RadarReferee's direct `RadioLink` internal-reference reads with critical-section snapshots for jamming key data, radio info-wave data, and raw referee frames.
+- Batch 2 also protects `RadioLink` writes and consume helpers with the same short critical sections.
+- Verification after Batch 2: `cmake --build build --target PinyCore` completed successfully, and a targeted search found no remaining `jammingKeyData()`, `infoWaveData()`, `rawRefereeFrame()`, or `rawRefereeFrameUpdateCount()` accessors.
+- Batch 3 added `Referee::Receiver::snapshot()` and protects `refereeData_` plus `receivedInfoMask_` updates with critical sections.
+- Batch 3 changed `RadarReferee::update()` to capture one referee snapshot and pass it through radio-mode, feedback/config, radar-map, autonomous-command, and radio-info forwarding.
+- Batch 3 changed `RefereeHandler` to build its message from one snapshot and removed the public writable `getRefereeData()` accessor from `Receiver`.
+- Verification after Batch 3: `cmake --build build --target PinyCore` completed successfully.
+- Final verification: `cmake --build build --target PinyCore` completed successfully, `git diff --check` exited 0 with only LF/CRLF warnings, and `ctest --test-dir build --output-on-failure` exited 0 but reported no tests.
+- Final targeted scan found no remaining direct `getRefereeData()`, old RadioLink reference accessors, USB TX mutex/timeout, 64-byte USB RX limit, or USB send-side delay in the touched referee/USB paths. H723 CDC RX re-arm remains in `CDC_Receive_HS`; the common task-side re-arm is guarded for `SOC_USB_FS` only.
+
+## 2026-05-17 Continued Task Interaction Bug Review
+- Started a continued review pass focused on AppTask/CmdTask/CommTask interactions, motor-control timing, and serial/CAN DMA paths.
+- Found that `Standard::syncPidTargetToRam()` called `MTMotor::writePIDToRam()`, which waits up to 50ms for an ACK from inside AppTask when a debugger edits a PID field.
+- Added `MTMotor::requestWritePIDToRam()` as a nonblocking CAN request and changed Standard PID sync to use it. The blocking `writePIDToRam()` remains available for explicit synchronous callers.
+- Verification after nonblocking PID sync: `cmake --build build --target PinyCore` completed successfully.
+- Found that CAN RX callbacks only pulled one frame per FIFO interrupt. Updated FDCAN and classic CAN callbacks to drain FIFO while data is pending, and made the MAITA CAN RX message-buffer callback yield correctly from ISR.
+- Verification after CAN RX drain: `cmake --build build --target PinyCore` completed successfully.
+- Found that UART error recovery only handled errors when `HAL_UART_GetError()` equaled exactly ORE or FE. Added bitmask handling for ORE/FE/NE/PE combinations and centralized RX DMA restart.
+- Verification after UART recovery fix: `cmake --build build --target PinyCore` completed successfully.
+- Updated USB FS CDC receive to re-arm in `CDC_Receive_FS()` just like H723 HS, and removed the task-side `USBD_CDC_ReceivePacket(&USB_DEVICE)` re-arm from UsbTask.
+- Updated referee UART ISR debug timestamp/event wakeup to use `xTaskGetTickCountFromISR()` and `portYIELD_FROM_ISR()`.
+- Final verification for this review pass: `cmake --build build --target PinyCore` completed successfully; `git diff --check` exited 0 with LF/CRLF warnings only; `ctest --test-dir build --output-on-failure` exited 0 but reported no registered tests.
+- Final targeted scans found Standard now uses `requestWritePIDToRam()` rather than the blocking PID write, CAN callbacks drain RX FIFO, UsbTask no longer calls `USBD_CDC_ReceivePacket(&USB_DEVICE)`, and UART error recovery no longer uses exact-equality `HAL_UART_GetError()` checks.
+
+## 2026-05-17 Project-Wide Stack Overflow Audit
+- Started a project-wide FreeRTOS stack audit after the user reported `vApplicationStackOverflowHook()` when USB is connected during startup.
+- Catchup confirmed the previous hypothesis: the current crash is probably task-stack overflow, not a buzzer driver lockup.
+- Initial scans found static task stacks: AppManager 512, MotorManager 512, INS 384, Cmd 256, Usb 256, Buzzer 256, LEDs 128, and TestModule 256 words.
+- Initial large-local-object scan found the most suspicious path in USB: `Usb::task()` and `Usb::parse()` both allocate `RxPacket_s` with a 512-byte buffer while `UsbTask` has only 256 words.
+- Ran a project-wide ARM `-fstack-usage` probe into `tmp/stack_usage_probe_all`; 126 source files compiled and 3259 stack-usage entries were parsed.
+- Confirmed the top actionable stack users are `RadarReferee::update()` 904B, `RefereeHandler::handle()` 904B, `Usb::parse()` 544B, `Usb::task()` 536B, `RadioLink` USB callback 376B, and `Receiver::readRefereeData()` 280B.
+- User confirmed the stack-risk fix batch.
+- Moved USB RX task/ISR packets from function locals into `Usb` members and raised `UsbTask` from 256 to 1024 words.
+- Moved `RefereeHandler`'s full referee snapshot into handler members and moved `Receiver::readRefereeData()`'s current RX snapshot into a receiver member.
+- Moved `RadarReferee::update()`'s referee snapshot and `RadioLink` USB callback scratch frames out of local stack frames; also reduced radar/radio referee forwarding scratch stack use.
+- `cmake --build build --target PinyCore` completed successfully after the stack fixes. Memory use: DTCMRAM 118136 B / 128 KB, RAM 80032 B / 128 KB, FLASH 300440 B / 896 KB.
+- Re-ran the full stack-usage probe into `tmp/stack_usage_probe_after`; 126 source files compiled with no failures. Key reductions: `Usb::task()` 536B -> 24B, `Usb::parse()` 544B -> 32B, `RefereeHandler::handle()` 904B -> 24B, `Receiver::readRefereeData()` 280B -> 24B, `RadarReferee::update()` 904B -> 16B, and the `RadioLink` USB callback lambda 376B -> 32B.
+- Scoped `git diff --check` for the stack-fix files passed with LF/CRLF warnings only, and targeted scans found none of the old large local stack declarations in the fixed hot paths.
+
+## 2026-05-17 C5 Jamming Key Fact Format Fix
+- Root cause: upper computer now sends `0xC5 + 6-byte key + CRC16` as a 9-byte key fact packet, while firmware was still assembling `0xC5` as an 11-byte radar/password command-shaped packet. A 9-byte `C5 7A 42 30 6F 7A 4F AD 4D` frame could therefore never complete the `RadioJammingKeyRxPacket` assembler.
+- Added packet tests for the documented `zB0ozO` and `ABC123` 9-byte vectors and for rejecting legacy command-shaped `0xC5` frames.
+- RED check: an ARM compile-time probe `static_assert(RadioJammingKeyRxPacket::LEN == 9)` failed on the old implementation with `(11 == 9)`.
+- Changed `RadioJammingKeyRxPacket` to length 9, removed wire-level `radarCmd/passwordCmd`, CRC-checks only packet id plus 6 key bytes, and decompresses valid key facts into the internal opponent-key verification command shape.
+- Verification: the ARM compile-time length/API probes passed, scoped `git diff --check` passed with LF/CRLF warnings only, and `cmake --build build --target PinyCore` passed after deleting the half-written `build/PinyCore.elf`/map left by a failed link attempt. Host Catch2 tests could not be executed because no host C++ compiler was available in PATH.

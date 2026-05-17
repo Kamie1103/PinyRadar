@@ -11,7 +11,7 @@
  *             ET08A 主菜单 —> 通用功能 —> 通道设置 -> 5 -> SB
  *             ET08A 主菜单 —> 通用功能 —> 通道设置 -> 6 -> SC
  *             ET08A 主菜单 —> 通用功能 —> 通道设置 -> 7 -> LD
- *             ET08A 主菜单 —> 通用功能 —> 通道设置 -> 8 -> --
+ *             ET08A 主菜单 —> 通用功能 —> 通道设置 -> 8 -> RD
  */
 
 #pragma once
@@ -45,7 +45,8 @@ public:
         int16_t ch3;
         Sw_e switchLeft;
         Sw_e switchRight;
-        uint16_t wheel;
+        uint16_t ld;
+        uint16_t rd;
     };
 #pragma pack(pop)
 

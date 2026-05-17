@@ -116,6 +116,190 @@ public:
 static_assert(RadarTxPacket::LEN == sizeof(RadarTxPacket::Data_u));
 static_assert(RadarTxPacket::LEN == sizeof(RadarTxPacket));
 
+class RadarConfigTxPacket {
+public:
+    static constexpr uint8_t LEN = 16;
+    static constexpr uint8_t ID = 0x5D;
+    static constexpr uint8_t PROTOCOL_VERSION = 1U;
+
+    struct ProtoData_s {
+        uint8_t protocolVersion = PROTOCOL_VERSION;
+        uint16_t validMask = 0U;
+        uint16_t seq = 0U;
+        uint8_t team = 0U;
+        uint8_t jamLevel = 0U;
+        uint8_t robotId = 0U;
+        uint8_t radarInfo = 0U;
+        uint8_t gameType = 0U;
+        uint8_t gameProgress = 0U;
+        uint16_t stageRemainTime = 0U;
+    };
+#pragma pack(push, 1)
+    union Data_u {
+        Data_u() : bytes{} {}
+        struct Data_s {
+            uint8_t header;
+            uint8_t protocolVersion;
+            uint16_t validMask;
+            uint16_t seq;
+            uint8_t team;
+            uint8_t jamLevel;
+            uint8_t robotId;
+            uint8_t radarInfo;
+            uint8_t gameType;
+            uint8_t gameProgress;
+            uint16_t stageRemainTime;
+            uint16_t checksum = 0;
+        } content;
+        uint8_t bytes[LEN];
+    } data;
+#pragma pack(pop)
+
+    static void compress(const ProtoData_s &_protoData, Data_u &_data)
+    {
+        auto &d = _data.content;
+        d.header = ID;
+        d.protocolVersion = _protoData.protocolVersion;
+        d.validMask = _protoData.validMask;
+        d.seq = _protoData.seq;
+        d.team = _protoData.team;
+        d.jamLevel = _protoData.jamLevel;
+        d.robotId = _protoData.robotId;
+        d.radarInfo = _protoData.radarInfo;
+        d.gameType = _protoData.gameType;
+        d.gameProgress = _protoData.gameProgress;
+        d.stageRemainTime = _protoData.stageRemainTime;
+        d.checksum = Get_CRC16_Check_Sum(_data.bytes, LEN - 2, CRC16_INIT);
+    }
+
+    static bool validate(const Data_u &_data)
+    {
+        return _data.content.header == ID &&
+               _data.content.protocolVersion == PROTOCOL_VERSION &&
+               Verify_CRC16_Check_Sum(_data.bytes, LEN) != 0U;
+    }
+
+    static void decompress(const Data_u &_data, ProtoData_s &_protoData)
+    {
+        if (validate(_data)) {
+            _protoData.protocolVersion = _data.content.protocolVersion;
+            _protoData.validMask = _data.content.validMask;
+            _protoData.seq = _data.content.seq;
+            _protoData.team = _data.content.team;
+            _protoData.jamLevel = _data.content.jamLevel;
+            _protoData.robotId = _data.content.robotId;
+            _protoData.radarInfo = _data.content.radarInfo;
+            _protoData.gameType = _data.content.gameType;
+            _protoData.gameProgress = _data.content.gameProgress;
+            _protoData.stageRemainTime = _data.content.stageRemainTime;
+        }
+    }
+};
+static_assert(RadarConfigTxPacket::LEN ==
+              sizeof(RadarConfigTxPacket::Data_u));
+static_assert(RadarConfigTxPacket::LEN == sizeof(RadarConfigTxPacket));
+
+class RefereeStatusTxPacket {
+public:
+    static constexpr uint8_t LEN = 38;
+    static constexpr uint8_t ID = 0x5E;
+    static constexpr uint8_t PROTOCOL_VERSION = 1U;
+
+    struct ProtoData_s {
+        uint8_t protocolVersion = PROTOCOL_VERSION;
+        uint16_t seq = 0U;
+        uint8_t refereeSerialConnected = 0U;
+        uint32_t acceptedCount = 0U;
+        uint32_t rejectedCount = 0U;
+        uint8_t lastPacketType = 0U;
+        uint16_t lastCmdId = 0U;
+        uint8_t lastError = 0U;
+        uint8_t queueDepth = 0U;
+        uint32_t txCount = 0U;
+        uint32_t dropCount = 0U;
+        uint32_t serialWriteErrorCount = 0U;
+        uint32_t rateLimitedCount = 0U;
+        uint16_t lastTxLatencyMs = 0U;
+    };
+#pragma pack(push, 1)
+    union Data_u {
+        Data_u() : bytes{} {}
+        struct Data_s {
+            uint8_t header;
+            uint8_t protocolVersion;
+            uint16_t seq;
+            uint8_t refereeSerialConnected;
+            uint32_t acceptedCount;
+            uint32_t rejectedCount;
+            uint8_t lastPacketType;
+            uint16_t lastCmdId;
+            uint8_t lastError;
+            uint8_t queueDepth;
+            uint32_t txCount;
+            uint32_t dropCount;
+            uint32_t serialWriteErrorCount;
+            uint32_t rateLimitedCount;
+            uint16_t lastTxLatencyMs;
+            uint16_t checksum = 0;
+        } content;
+        uint8_t bytes[LEN];
+    } data;
+#pragma pack(pop)
+
+    static void compress(const ProtoData_s &_protoData, Data_u &_data)
+    {
+        auto &d = _data.content;
+        d.header = ID;
+        d.protocolVersion = _protoData.protocolVersion;
+        d.seq = _protoData.seq;
+        d.refereeSerialConnected = _protoData.refereeSerialConnected;
+        d.acceptedCount = _protoData.acceptedCount;
+        d.rejectedCount = _protoData.rejectedCount;
+        d.lastPacketType = _protoData.lastPacketType;
+        d.lastCmdId = _protoData.lastCmdId;
+        d.lastError = _protoData.lastError;
+        d.queueDepth = _protoData.queueDepth;
+        d.txCount = _protoData.txCount;
+        d.dropCount = _protoData.dropCount;
+        d.serialWriteErrorCount = _protoData.serialWriteErrorCount;
+        d.rateLimitedCount = _protoData.rateLimitedCount;
+        d.lastTxLatencyMs = _protoData.lastTxLatencyMs;
+        d.checksum = Get_CRC16_Check_Sum(_data.bytes, LEN - 2, CRC16_INIT);
+    }
+
+    static bool validate(const Data_u &_data)
+    {
+        return _data.content.header == ID &&
+               _data.content.protocolVersion == PROTOCOL_VERSION &&
+               Verify_CRC16_Check_Sum(_data.bytes, LEN) != 0U;
+    }
+
+    static void decompress(const Data_u &_data, ProtoData_s &_protoData)
+    {
+        if (validate(_data)) {
+            _protoData.protocolVersion = _data.content.protocolVersion;
+            _protoData.seq = _data.content.seq;
+            _protoData.refereeSerialConnected =
+                    _data.content.refereeSerialConnected;
+            _protoData.acceptedCount = _data.content.acceptedCount;
+            _protoData.rejectedCount = _data.content.rejectedCount;
+            _protoData.lastPacketType = _data.content.lastPacketType;
+            _protoData.lastCmdId = _data.content.lastCmdId;
+            _protoData.lastError = _data.content.lastError;
+            _protoData.queueDepth = _data.content.queueDepth;
+            _protoData.txCount = _data.content.txCount;
+            _protoData.dropCount = _data.content.dropCount;
+            _protoData.serialWriteErrorCount =
+                    _data.content.serialWriteErrorCount;
+            _protoData.rateLimitedCount = _data.content.rateLimitedCount;
+            _protoData.lastTxLatencyMs = _data.content.lastTxLatencyMs;
+        }
+    }
+};
+static_assert(RefereeStatusTxPacket::LEN ==
+              sizeof(RefereeStatusTxPacket::Data_u));
+static_assert(RefereeStatusTxPacket::LEN == sizeof(RefereeStatusTxPacket));
+
 class RadarRxPacket {
 public:
     static constexpr uint8_t LEN = 52;
@@ -262,4 +446,6 @@ using PcRxPacket = RadarRxPacket;
 namespace RADAR_REFEREE::DebugData {
 extern PcRxPacket::ProtoData_s radarRx;
 extern PcTxPacket::ProtoData_s radarTx;
+extern RadarConfigTxPacket::ProtoData_s radarConfigTx;
+extern RefereeStatusTxPacket::ProtoData_s refereeStatusTx;
 } // namespace RADAR_REFEREE::DebugData

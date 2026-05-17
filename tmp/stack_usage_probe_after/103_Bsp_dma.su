@@ -1,0 +1,3 @@
+D:\PROJECT\Piny\PinyRadar\Src\Common\Bsp\Dma\Bsp_dma.cpp:9:7:void* Dma::ram_alloc(size_t)	16	static
+D:\PROJECT\Piny\PinyRadar\Src\Common\Bsp\Dma\Bsp_dma.cpp:20:7:void* Dma::ram_alloc(size_t, DmaRam_e)	56	static
+D:\PROJECT\Piny\PinyRadar\Src\Common\Bsp\Dma\Bsp_dma.cpp:69:6:void Dma::ram_free(void*)	24	static

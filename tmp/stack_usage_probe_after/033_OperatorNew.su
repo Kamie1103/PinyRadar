@@ -1,0 +1,16 @@
+D:\PROJECT\Piny\PinyRadar\Src\Utils\OperatorNew\OperatorNew.cpp:8:7:void* operator new(size_t)	16	static
+D:\PROJECT\Piny\PinyRadar\Src\Utils\OperatorNew\OperatorNew.cpp:10:7:void* operator new [](size_t)	16	static
+D:\PROJECT\Piny\PinyRadar\Src\Utils\OperatorNew\OperatorNew.cpp:12:7:void* operator new(size_t, std::align_val_t)	16	static
+D:\PROJECT\Piny\PinyRadar\Src\Utils\OperatorNew\OperatorNew.cpp:17:7:void* operator new [](size_t, std::align_val_t)	16	static
+D:\PROJECT\Piny\PinyRadar\Src\Utils\OperatorNew\OperatorNew.cpp:22:7:void* operator new(size_t, const std::nothrow_t&)	16	static
+D:\PROJECT\Piny\PinyRadar\Src\Utils\OperatorNew\OperatorNew.cpp:27:7:void* operator new [](size_t, const std::nothrow_t&)	16	static
+D:\PROJECT\Piny\PinyRadar\Src\Utils\OperatorNew\OperatorNew.cpp:32:7:void* operator new(size_t, std::align_val_t, const std::nothrow_t&)	24	static
+D:\PROJECT\Piny\PinyRadar\Src\Utils\OperatorNew\OperatorNew.cpp:38:7:void* operator new [](size_t, std::align_val_t, const std::nothrow_t&)	24	static
+D:\PROJECT\Piny\PinyRadar\Src\Utils\OperatorNew\OperatorNew.cpp:45:6:void operator delete(void*)	16	static
+D:\PROJECT\Piny\PinyRadar\Src\Utils\OperatorNew\OperatorNew.cpp:46:6:void operator delete [](void*)	16	static
+D:\PROJECT\Piny\PinyRadar\Src\Utils\OperatorNew\OperatorNew.cpp:48:6:void operator delete(void*, std::align_val_t)	16	static
+D:\PROJECT\Piny\PinyRadar\Src\Utils\OperatorNew\OperatorNew.cpp:49:6:void operator delete [](void*, std::align_val_t)	16	static
+D:\PROJECT\Piny\PinyRadar\Src\Utils\OperatorNew\OperatorNew.cpp:54:6:void operator delete(void*, std::size_t)	16	static
+D:\PROJECT\Piny\PinyRadar\Src\Utils\OperatorNew\OperatorNew.cpp:55:6:void operator delete [](void*, std::size_t)	16	static
+D:\PROJECT\Piny\PinyRadar\Src\Utils\OperatorNew\OperatorNew.cpp:57:6:void operator delete(void*, std::size_t, std::align_val_t)	24	static
+D:\PROJECT\Piny\PinyRadar\Src\Utils\OperatorNew\OperatorNew.cpp:61:6:void operator delete [](void*, std::size_t, std::align_val_t)	24	static

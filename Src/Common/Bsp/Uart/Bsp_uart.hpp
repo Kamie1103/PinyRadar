@@ -24,7 +24,7 @@ public:
     *
     * @param DataLength 请开辟两倍的缓冲区
     */
-    HAL_StatusTypeDef recvDmaMultiBufInit(uint32_t *_dstAddress,
+    HAL_StatusTypeDef recvDmaMultiBufInit(uint8_t *_dstAddress,
                                           uint32_t _dataLength);
 
     /**

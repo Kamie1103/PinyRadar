@@ -1,0 +1,2 @@
+D:\PROJECT\Piny\PinyRadar\Src\Common\Kernel\Memory.cpp:10:6:void vApplicationGetIdleTaskMemory(StaticTask_t**, StackType_t**, uint32_t*)	24	static
+D:\PROJECT\Piny\PinyRadar\Src\Common\Kernel\Memory.cpp:33:6:void vApplicationGetTimerTaskMemory(StaticTask_t**, StackType_t**, uint32_t*)	24	static

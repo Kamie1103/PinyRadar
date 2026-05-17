@@ -41,9 +41,6 @@ inline constexpr float INSPECT_YAW_SPEED_RADPS = 0.8f;
 inline constexpr float INSPECT_PITCH_SPEED_RADPS = INSPECT_YAW_SPEED_RADPS;
 inline constexpr float INSPECT_ARRIVE_TOL_RAD = 0.02f;
 
-// RC manual control sensitivity (rad/s at full stick deflection)
-inline constexpr float RC_YAW_SENSITIVITY_RADPS = 1.5f;
-inline constexpr float RC_PITCH_SENSITIVITY_RADPS = 1.0f;
 inline constexpr float RC_MAX_SPEED_RADPS = 2.0f;
 
 struct InspectAxisEndpointTarget_s {
@@ -89,6 +86,20 @@ constexpr InspectAxisEndpointTarget_s resolveInspectAxisEndpointTarget(bool _toU
     return result;
 }
 
+constexpr float mapRcKnobToTarget(uint16_t _rawValue, uint16_t _rawMin,
+                                  uint16_t _rawMax, float _targetMin,
+                                  float _targetMax)
+{
+    if (_rawMax <= _rawMin) {
+        return _targetMin;
+    }
+
+    const uint16_t raw = std::clamp(_rawValue, _rawMin, _rawMax);
+    const float ratio = static_cast<float>(raw - _rawMin) /
+                        static_cast<float>(_rawMax - _rawMin);
+    return _targetMin + (_targetMax - _targetMin) * ratio;
+}
+
 constexpr FSMState_e resolveVisionControlState(bool _receiverRecent,
                                                uint8_t _setzero,
                                                uint8_t _enable)
@@ -97,6 +108,22 @@ constexpr FSMState_e resolveVisionControlState(bool _receiverRecent,
         return FSMState_e::STOP;
     }
     return FSMState_e::AUTO;
+}
+
+constexpr FSMState_e resolveVisionPromotedState(FSMState_e _currentState,
+                                                bool _receiverRecent,
+                                                uint8_t _setzero,
+                                                uint8_t _enable)
+{
+    const FSMState_e visionState =
+            resolveVisionControlState(_receiverRecent, _setzero, _enable);
+    if (visionState == FSMState_e::AUTO) {
+        return FSMState_e::AUTO;
+    }
+    if (_currentState == FSMState_e::AUTO) {
+        return FSMState_e::STOP;
+    }
+    return _currentState;
 }
 
 struct VisionSafetyDebug_s {
@@ -196,9 +223,9 @@ private:
     float targetYawRad_ = 0.0f;
     FSMState_e controlStateCmd_ = FSMState_e::STOP;
 
-    // RC manual control input (normalized [-1, 1])
-    float rcYawInput_ = 0.0f;
-    float rcPitchInput_ = 0.0f;
+    // RC absolute position target from LD/RD knobs.
+    float rcYawTargetRad_ = 0.0f;
+    float rcPitchTargetRad_ = 0.0f;
 
     uint32_t lastControlTick_ = 0;
     bool lastVisionSetzero_ = false;

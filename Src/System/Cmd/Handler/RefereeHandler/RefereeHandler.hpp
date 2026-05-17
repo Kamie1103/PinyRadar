@@ -12,4 +12,6 @@ public:
 private:
     MsgBus_s *msgBus_;
     RefereeMsg_s msg_;
+    REFEREE::RefereeProt_s refereeData_{};
+    uint32_t receivedMask_ = 0U;
 };

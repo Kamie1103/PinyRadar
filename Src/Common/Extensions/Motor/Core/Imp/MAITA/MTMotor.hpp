@@ -6,6 +6,7 @@
 #include "FreeRTOS.h"
 #include "MTMotorMsg.hpp"
 #include "message_buffer.h"
+#include "semphr.h"
 
 namespace PINYMOTOR::MTMOTOR {
 
@@ -70,6 +71,7 @@ public:
 
     bool readPID(PIDIndex_e _index);
     bool readPIDs();
+    bool requestWritePIDToRam(PIDIndex_e _index, float _value);
     bool writePIDToRam(PIDIndex_e _index, float _value);
     bool writePIDToRom(PIDIndex_e _index, float _value);
     float pid(PIDIndex_e _index) const;
@@ -93,8 +95,17 @@ public:
     uint32_t txFailCount() const { return txFailCount_; }
     uint32_t lastTxStatus() const { return lastTxStatus_; }
     static constexpr double multiTurnAngleRawToDegrees(int32_t _angleRaw);
+    static constexpr bool activeAngleReplyRefreshDue(uint32_t _now,
+                                                     uint32_t _lastRefreshTick,
+                                                     uint32_t _refreshTicks);
+    static constexpr bool multiTurnAngleFeedbackExpired(uint32_t _now,
+                                                       uint32_t _lastFeedbackTick,
+                                                       uint32_t _timeoutTicks);
     static constexpr ErrorAlertLevel_e classifyErrorState(uint16_t _errorState);
     static constexpr uint8_t beepCountForAlert(ErrorAlertLevel_e _level);
+
+    static constexpr uint32_t ACTIVE_ANGLE_REPLY_REFRESH_MS = 500U;
+    static constexpr uint32_t MULTI_TURN_ANGLE_FEEDBACK_TIMEOUT_MS = 200U;
 
 protected:
     void registerRecvCallback(uint16_t _rxId);
@@ -109,10 +120,13 @@ private:
     MotorTypeDef_e send(uint16_t _sendId, std::array<uint8_t, 8> _txBuf, uint8_t _len);
     bool sendCommand(Command_e _cmd, std::array<uint8_t, 8> &_txBuf);
     bool sendCommandAndWait(Command_e _cmd, std::array<uint8_t, 8> &_txBuf,
-                            uint32_t _timeoutMs = 500);
+                            uint32_t _timeoutMs = 50);
     bool waitResponse(Command_e _cmd, uint32_t _timeoutMs);
     bool parse(const uint8_t *_rxBuf);
     void parseStatus2(const uint8_t *_rxBuf);
+    void refreshActiveAngleReply(uint32_t _now);
+    void refreshMultiTurnAngleFeedbackState(uint32_t _now);
+    void noteMultiTurnAngleFeedback(uint32_t _now);
     void updateKinematicState(float _speedDps, float _angleDeg);
     void updateVelocityState(float _speedDps);
     void updateSingleTurnPositionState(float _angleDeg);
@@ -128,6 +142,7 @@ private:
                     int16_t _currentCentiAmp);
 
     MessageBufferHandle_t rxStream_;
+    SemaphoreHandle_t rxMutex_ = nullptr;
     uint16_t ctrlId_ = 0XFFFF;
 
     std::array<float, 10> pids_{};
@@ -142,6 +157,9 @@ private:
     SingleEncoderData_s singleEncoder_{};
     double multiAngleDeg_ = 0.0;
     double singleAngleDeg_ = 0.0;
+    uint32_t lastActiveAngleReplyTick_ = 0U;
+    uint32_t lastMultiTurnAngleFeedbackTick_ = 0U;
+    bool activeAngleReplyDesired_ = false;
     bool preferMultiTurnAngleFeedback_ = false;
     bool multiTurnAngleFeedbackReady_ = false;
 };
@@ -149,6 +167,20 @@ private:
 constexpr double MTMotor::multiTurnAngleRawToDegrees(int32_t _angleRaw)
 {
     return static_cast<double>(_angleRaw) * 0.01;
+}
+
+constexpr bool MTMotor::activeAngleReplyRefreshDue(uint32_t _now,
+                                                   uint32_t _lastRefreshTick,
+                                                   uint32_t _refreshTicks)
+{
+    return _refreshTicks > 0U && (_now - _lastRefreshTick) >= _refreshTicks;
+}
+
+constexpr bool MTMotor::multiTurnAngleFeedbackExpired(uint32_t _now,
+                                                      uint32_t _lastFeedbackTick,
+                                                      uint32_t _timeoutTicks)
+{
+    return _timeoutTicks > 0U && (_now - _lastFeedbackTick) >= _timeoutTicks;
 }
 
 constexpr MTMotor::ErrorAlertLevel_e MTMotor::classifyErrorState(uint16_t _errorState)

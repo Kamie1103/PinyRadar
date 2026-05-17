@@ -17,7 +17,6 @@
 #include "Daemons.hpp"
 #include "StmLog.hpp"
 
-#include <cmath>
 #include <cstring>
 
 #include "magic_enum/magic_enum.hpp"
@@ -120,7 +119,7 @@ template <RCDevType_e DEV_TYPE> void RcMsgHandler<DEV_TYPE>::masterHandle()
             break;
 
         case ET08A::Sw_e::MID:
-            // switchLeft DOWN = RUN (manual joystick control)
+            // switchLeft DOWN = RUN (LD/RD knob position control)
             // switchLeft MID  = STOP (physical default)
             // switchLeft UP   = INSPECT (auto sweep)
             if (rcData->switchLeft == ET08A::Sw_e::UP) {
@@ -129,17 +128,14 @@ template <RCDevType_e DEV_TYPE> void RcMsgHandler<DEV_TYPE>::masterHandle()
                 gMsg.pitch = 0.0f;
             } else if (rcData->switchLeft == ET08A::Sw_e::DOWN) {
                 gMsg.state = GIMBAL::FSMState_e::RUN;
-                // Normalize joystick: ch range [353, 1694], center 1024
-                // Output range [-1.0, 1.0]
-                constexpr float chRange =
-                        static_cast<float>(ET08A::CH_VALUE_MAX - ET08A::CH_VALUE_OFFSET);
-                const float normYaw = static_cast<float>(rcData->ch0) / chRange;
-                const float normPitch = static_cast<float>(rcData->ch1) / chRange;
-
-                // Apply deadzone
-                constexpr float DEADZONE = 0.05f;
-                gMsg.yaw = (std::fabs(normYaw) < DEADZONE) ? 0.0f : -normYaw;
-                gMsg.pitch = (std::fabs(normPitch) < DEADZONE) ? 0.0f : -normPitch;
+                gMsg.yaw = GIMBAL::mapRcKnobToTarget(
+                        rcData->ld, ET08A::CH_VALUE_MIN, ET08A::CH_VALUE_MAX,
+                        GIMBAL::YAW_LIMIT_RIGHT_RAD,
+                        GIMBAL::YAW_LIMIT_LEFT_RAD);
+                gMsg.pitch = GIMBAL::mapRcKnobToTarget(
+                        rcData->rd, ET08A::CH_VALUE_MIN, ET08A::CH_VALUE_MAX,
+                        GIMBAL::PITCH_LIMIT_MIN_RAD,
+                        GIMBAL::PITCH_LIMIT_MAX_RAD);
             } else {
                 gMsg.state = GIMBAL::FSMState_e::STOP;
                 gMsg.yaw = 0.0f;
