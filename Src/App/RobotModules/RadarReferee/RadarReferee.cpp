@@ -65,6 +65,8 @@ uint32_t ownJammingKeySeed = 0x52616461U;
 uint32_t ownJammingKeyGenerationCount = 0U;
 uint8_t lastOwnJammingKeyJamLevel = 0U;
 bool ownJammingKeySent = false;
+uint32_t lastDecodedRadioPasswordForwardTick = 0U;
+bool decodedRadioPasswordForwarded = false;
 uint32_t lastRadioInfoRelayTxTick = 0U;
 size_t nextRadioInfoReceiverIndex = 0U;
 uint16_t radarConfigSeq = 0U;
@@ -75,6 +77,7 @@ PcRxPacket::ProtoData_s radarAutonomousRadarScratch{};
 REFEREE::RadarAutonomousCmd_s radioAutonomousCmdScratch{};
 REFEREE::RadarAutonomousCmd_s radarAutonomousCmdScratch{};
 REFEREE::RadarAutonomousCmd_s radioAutonomousCmdForSendScratch{};
+REFEREE::RadarAutonomousCmd_s lastDecodedRadioPasswordCmd{};
 REFEREE::RobotInteractionData_s robotInteractionScratch{};
 RadioInfoWaveRxPacket::ProtoData_s radioInfoWaveScratch{};
 RadioInfoRelayData_s radioInfoRelayScratch{};
@@ -556,9 +559,7 @@ void forwardRadarAutonomousToReferee(RadarLink &_radarLink,
     const bool radarOnline = _radarLink.onlineWithin(RADAR_LINK_RX_TIMEOUT_MS);
     const auto &radar = _radarLink.data();
     const bool radarCmdChanged =
-            radarOnline && (!radarCmdSent || radar.radarCmd != lastRadarCmd) &&
-            isLegalRadarCmdTransition(radarCmdSent, lastRadarCmd,
-                                      radar.radarCmd);
+            radarOnline && (!radarCmdSent || radar.radarCmd != lastRadarCmd);
     radioAutonomousCmdScratch = {};
     uint32_t radioKeyUpdateCount = 0U;
     const bool radioCmdSnapshotValid =
@@ -567,6 +568,17 @@ void forwardRadarAutonomousToReferee(RadarLink &_radarLink,
     const bool radioCmdAvailable =
             radioCmdSnapshotValid && radioKeyUpdateCount != 0U &&
             isValidRadarAutonomousPasswordCommand(radioAutonomousCmdScratch);
+    const bool decodedRadioPasswordChanged =
+            !decodedRadioPasswordForwarded ||
+            !sameOpponentJammingKey(radioAutonomousCmdScratch,
+                                    lastDecodedRadioPasswordCmd) ||
+            radioAutonomousCmdScratch.passwordCmd !=
+                    lastDecodedRadioPasswordCmd.passwordCmd;
+    const bool decodedRadioPasswordForwardDue =
+            radioCmdAvailable &&
+            (!decodedRadioPasswordForwarded || decodedRadioPasswordChanged ||
+             (now - lastDecodedRadioPasswordForwardTick) >=
+                     pdMS_TO_TICKS(DECODED_RADIO_PASSWORD_FORWARD_PERIOD_MS));
 
     uint16_t senderId = 0U;
     if (!refereeRadarSenderId(_referee, senderId)) {
@@ -581,14 +593,13 @@ void forwardRadarAutonomousToReferee(RadarLink &_radarLink,
                 ownJammingKeySent, lastOwnJammingKeyJamLevel, radarInfo);
     }
 
-    if (!radarCmdChanged && !radioCmdAvailable && !ownKeyUpdateDue) {
+    if (!radarCmdChanged && !decodedRadioPasswordForwardDue && !ownKeyUpdateDue) {
         return;
     }
 
     radarAutonomousRadarScratch = {};
-    radarAutonomousRadarScratch.radarCmd = radarCmdForAutonomousFrame(
-            radarOnline, radarCmdChanged, radarCmdSent, radar.radarCmd,
-            lastRadarCmd);
+    radarAutonomousRadarScratch.radarCmd =
+            radarCmdChanged ? radar.radarCmd : lastRadarCmd;
 
     radarAutonomousCmdScratch = {};
     bool includeRadioPasswordCommand = false;
@@ -602,24 +613,21 @@ void forwardRadarAutonomousToReferee(RadarLink &_radarLink,
     } else {
         radarAutonomousCmdScratch =
                 makeRadarAutonomousCmd(radarAutonomousRadarScratch);
-        if (radioCmdAvailable) {
+        if (decodedRadioPasswordForwardDue) {
             radioAutonomousCmdForSendScratch = radioAutonomousCmdScratch;
-            if (isValidOwnJammingKeyUpdate(radioAutonomousCmdForSendScratch)) {
+            if (isValidOwnJammingKeyUpdate(radioAutonomousCmdScratch)) {
                 includeRadioPasswordCommand = true;
                 sourcePacketType = RadioJammingKeyRxPacket::ID;
                 radarAutonomousCmdScratch = makeRadarAutonomousCmd(
                         radarAutonomousRadarScratch,
-                        radioAutonomousCmdForSendScratch, true);
+                        radioAutonomousCmdScratch, true);
             } else {
-                const uint8_t verifyCmd =
-                        opponentKeyThrottle.nextVerificationCmd(
-                                radioAutonomousCmdForSendScratch, now);
-                if (verifyCmd == OPPONENT_JAMMING_KEY_VERIFY_CMD) {
+                if (isValidOpponentJammingKey(radioAutonomousCmdScratch)) {
                     includeRadioPasswordCommand = true;
                     sourcePacketType = RadioJammingKeyRxPacket::ID;
-                    radarAutonomousCmdScratch = makeRadarAutonomousCmd(
+                    radarAutonomousCmdScratch = makeOpponentJammingKeyVerifyCmd(
                             radarAutonomousRadarScratch,
-                            radioAutonomousCmdForSendScratch, true);
+                            radioAutonomousCmdScratch);
                 }
             }
         }
@@ -646,11 +654,10 @@ void forwardRadarAutonomousToReferee(RadarLink &_radarLink,
         lastRadarCmd = radar.radarCmd;
         radarCmdSent = true;
     }
-    if (includeRadioPasswordCommand &&
-        radarAutonomousCmdScratch.passwordCmd ==
-                OPPONENT_JAMMING_KEY_VERIFY_CMD) {
-        opponentKeyThrottle.rememberVerified(
-                radioAutonomousCmdForSendScratch, now);
+    if (includeRadioPasswordCommand) {
+        lastDecodedRadioPasswordCmd = radioAutonomousCmdScratch;
+        lastDecodedRadioPasswordForwardTick = now;
+        decodedRadioPasswordForwarded = true;
     }
     if (ownKeyUpdateDue) {
         ownJammingKeySent = true;

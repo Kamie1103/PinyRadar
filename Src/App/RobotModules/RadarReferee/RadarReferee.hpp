@@ -20,8 +20,8 @@ inline constexpr size_t FRIENDLY_ROBOT_RECEIVER_COUNT = 7U;
 inline constexpr size_t USB_RAW_DEBUG_BYTES = 128U;
 inline constexpr size_t UPPER_TX_DEBUG_BYTES = 64U;
 inline constexpr size_t OWN_JAMMING_KEY_LEN = 6U;
-inline constexpr uint8_t OWN_JAMMING_KEY_UPDATE_CMD = '1';
-inline constexpr uint8_t OPPONENT_JAMMING_KEY_VERIFY_CMD = '2';
+inline constexpr uint8_t OWN_JAMMING_KEY_UPDATE_CMD = 0x01U;
+inline constexpr uint8_t OPPONENT_JAMMING_KEY_VERIFY_CMD = 0x02U;
 inline constexpr uint8_t RADAR_INFO_JAM_LEVEL_SHIFT = 3U;
 inline constexpr uint8_t RADAR_INFO_JAM_LEVEL_MASK = 0x03U;
 inline constexpr uint8_t RADAR_INFO_KEY_UPDATE_ALLOWED = 1U << 5U;
@@ -31,6 +31,7 @@ inline constexpr uint16_t RADAR_CONFIG_VALID_JAM_LEVEL = 0x0004U;
 inline constexpr uint16_t RADAR_CONFIG_VALID_RADAR_INFO = 0x0008U;
 inline constexpr uint16_t RADAR_CONFIG_VALID_GAME_STATUS = 0x0010U;
 inline constexpr uint32_t OPPONENT_KEY_DUPLICATE_WINDOW_MS = 10000U;
+inline constexpr uint32_t DECODED_RADIO_PASSWORD_FORWARD_PERIOD_MS = 5000U;
 inline constexpr std::array<uint16_t, FRIENDLY_ROBOT_RECEIVER_COUNT>
         RED_FRIENDLY_ROBOT_RECEIVERS = { 1U, 2U, 3U, 4U, 5U, 6U, 7U };
 inline constexpr std::array<uint16_t, FRIENDLY_ROBOT_RECEIVER_COUNT>
@@ -158,18 +159,6 @@ private:
     uint32_t lastAcceptedTickMs_ = 0U;
     bool hasLastKey_ = false;
 };
-
-inline constexpr uint8_t radarCmdForAutonomousFrame(bool _radarOnline,
-                                                    bool _radarCmdChanged,
-                                                    bool _hasLastSentCmd,
-                                                    uint8_t _radarCmd,
-                                                    uint8_t _lastSentCmd)
-{
-    if (_radarOnline && _radarCmdChanged) {
-        return _radarCmd;
-    }
-    return _hasLastSentCmd ? _lastSentCmd : 0U;
-}
 
 inline constexpr uint8_t asciiAlnumFromIndex(uint32_t _index)
 {

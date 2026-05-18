@@ -77,7 +77,7 @@ class RadioJammingKeyRxPacket {
 public:
     static constexpr uint8_t LEN = 9;
     static constexpr uint8_t ID = 0xC5;
-    static constexpr uint8_t OPPONENT_KEY_FACT_PASSWORD_CMD = '2';
+    static constexpr uint8_t OPPONENT_KEY_FACT_PASSWORD_CMD = 0x02;
     using ProtoData_s = REFEREE::RadarAutonomousCmd_s;
 
 #pragma pack(push, 1)
