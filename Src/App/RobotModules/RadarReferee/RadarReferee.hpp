@@ -215,6 +215,19 @@ inline constexpr bool shouldSendOwnJammingKeyUpdate(
 struct RadioInfoRelayData_s {
     uint8_t validMask = 0U;
 
+    uint16_t opponentHeroX = 0U;
+    uint16_t opponentHeroY = 0U;
+    uint16_t opponentEngineerX = 0U;
+    uint16_t opponentEngineerY = 0U;
+    uint16_t opponentInfantry3X = 0U;
+    uint16_t opponentInfantry3Y = 0U;
+    uint16_t opponentInfantry4X = 0U;
+    uint16_t opponentInfantry4Y = 0U;
+    uint16_t opponentAerialX = 0U;
+    uint16_t opponentAerialY = 0U;
+    uint16_t opponentSentryX = 0U;
+    uint16_t opponentSentryY = 0U;
+
     uint16_t opponentHeroHP = 0U;
     uint16_t opponentEngineerHP = 0U;
     uint16_t opponentInfantry3HP = 0U;
@@ -453,6 +466,49 @@ inline REFEREE::MapRobotData_s makeRadarMapRobotData(
     return map;
 }
 
+inline constexpr bool positionUnavailable(uint16_t _x, uint16_t _y)
+{
+    return _x == 0U && _y == 0U;
+}
+
+inline void applyRadioPositionFallback(
+        REFEREE::MapRobotData_s &_map,
+        const RadioInfoWaveRxPacket::ProtoData_s &_info)
+{
+    if ((_info.validMask & RadioInfoWaveRxPacket::POSITION_VALID) == 0U) {
+        return;
+    }
+
+    if (positionUnavailable(_map.enemyHeroPositionX, _map.enemyHeroPositionY)) {
+        _map.enemyHeroPositionX = _info.opponentHeroX;
+        _map.enemyHeroPositionY = _info.opponentHeroY;
+    }
+    if (positionUnavailable(_map.enemyEngineerPositionX,
+                            _map.enemyEngineerPositionY)) {
+        _map.enemyEngineerPositionX = _info.opponentEngineerX;
+        _map.enemyEngineerPositionY = _info.opponentEngineerY;
+    }
+    if (positionUnavailable(_map.enemyInfantry3PositionX,
+                            _map.enemyInfantry3PositionY)) {
+        _map.enemyInfantry3PositionX = _info.opponentInfantry3X;
+        _map.enemyInfantry3PositionY = _info.opponentInfantry3Y;
+    }
+    if (positionUnavailable(_map.enemyInfantry4PositionX,
+                            _map.enemyInfantry4PositionY)) {
+        _map.enemyInfantry4PositionX = _info.opponentInfantry4X;
+        _map.enemyInfantry4PositionY = _info.opponentInfantry4Y;
+    }
+    if (positionUnavailable(_map.enemyDronePositionX, _map.enemyDronePositionY)) {
+        _map.enemyDronePositionX = _info.opponentAerialX;
+        _map.enemyDronePositionY = _info.opponentAerialY;
+    }
+    if (positionUnavailable(_map.enemySentryPositionX,
+                            _map.enemySentryPositionY)) {
+        _map.enemySentryPositionX = _info.opponentSentryX;
+        _map.enemySentryPositionY = _info.opponentSentryY;
+    }
+}
+
 inline constexpr bool refereeMaskHasCmd(uint32_t _receivedMask,
                                         REFEREE::CmdId_e _cmdId)
 {
@@ -677,8 +733,20 @@ inline RadioInfoRelayData_s makeRadioInfoRelayData(
         const RadioInfoWaveRxPacket::ProtoData_s &_info)
 {
     RadioInfoRelayData_s relay{};
-    relay.validMask = static_cast<uint8_t>(
-            _info.validMask & ~RadioInfoWaveRxPacket::POSITION_VALID);
+    relay.validMask = _info.validMask;
+
+    relay.opponentHeroX = _info.opponentHeroX;
+    relay.opponentHeroY = _info.opponentHeroY;
+    relay.opponentEngineerX = _info.opponentEngineerX;
+    relay.opponentEngineerY = _info.opponentEngineerY;
+    relay.opponentInfantry3X = _info.opponentInfantry3X;
+    relay.opponentInfantry3Y = _info.opponentInfantry3Y;
+    relay.opponentInfantry4X = _info.opponentInfantry4X;
+    relay.opponentInfantry4Y = _info.opponentInfantry4Y;
+    relay.opponentAerialX = _info.opponentAerialX;
+    relay.opponentAerialY = _info.opponentAerialY;
+    relay.opponentSentryX = _info.opponentSentryX;
+    relay.opponentSentryY = _info.opponentSentryY;
 
     relay.opponentHeroHP = _info.opponentHeroHP;
     relay.opponentEngineerHP = _info.opponentEngineerHP;

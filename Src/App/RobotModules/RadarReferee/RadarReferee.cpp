@@ -521,6 +521,7 @@ void updateRefereeStatusLink(RefereeStatusLink &_statusLink)
 }
 
 void forwardRadarMapToReferee(RadarLink &_radarLink,
+                              RadioLink &_radioLink,
                               const RefereeSnapshot_s &_referee)
 {
     const uint32_t now = xTaskGetTickCount();
@@ -537,6 +538,14 @@ void forwardRadarMapToReferee(RadarLink &_radarLink,
     }
 
     auto map = makeRadarMapRobotData(_radarLink.data());
+    uint32_t infoWaveUpdateCount = 0U;
+    uint32_t infoWaveLastTick = 0U;
+    if (_radioLink.snapshotInfoWave(radioInfoWaveScratch, infoWaveUpdateCount,
+                                    infoWaveLastTick) &&
+        infoWaveUpdateCount != 0U &&
+        (now - infoWaveLastTick) <= pdMS_TO_TICKS(RADIO_INFO_RX_TIMEOUT_MS)) {
+        applyRadioPositionFallback(map, radioInfoWaveScratch);
+    }
     if (!sendRefereeDataGuarded(
                 static_cast<uint16_t>(
                         REFEREE::CmdId_e::RADAR_TARGET_POSITIONX),
@@ -984,7 +993,7 @@ void RadarReferee::update()
     updateRadarFeedbackFromReferee(radarLink, refereeSnapshot);
     updateRadarConfigFromReferee(radarConfigLink, refereeSnapshot);
     updateRadioModeFromReferee(radioLink, refereeSnapshot);
-    forwardRadarMapToReferee(radarLink, refereeSnapshot);
+    forwardRadarMapToReferee(radarLink, radioLink, refereeSnapshot);
     forwardRadarAutonomousToReferee(radarLink, radioLink, refereeSnapshot);
     forwardRadioInfoToReferee(radioLink, refereeSnapshot);
     forwardRawRefereeFrameToReferee(radioLink);
