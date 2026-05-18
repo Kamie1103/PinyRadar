@@ -213,8 +213,6 @@ inline constexpr bool shouldSendOwnJammingKeyUpdate(
 
 #pragma pack(push, 1)
 struct RadioInfoRelayData_s {
-    uint8_t validMask = 0U;
-
     uint16_t opponentHeroX = 0U;
     uint16_t opponentHeroY = 0U;
     uint16_t opponentEngineerX = 0U;
@@ -733,90 +731,99 @@ inline RadioInfoRelayData_s makeRadioInfoRelayData(
         const RadioInfoWaveRxPacket::ProtoData_s &_info)
 {
     RadioInfoRelayData_s relay{};
-    relay.validMask = _info.validMask;
 
-    relay.opponentHeroX = _info.opponentHeroX;
-    relay.opponentHeroY = _info.opponentHeroY;
-    relay.opponentEngineerX = _info.opponentEngineerX;
-    relay.opponentEngineerY = _info.opponentEngineerY;
-    relay.opponentInfantry3X = _info.opponentInfantry3X;
-    relay.opponentInfantry3Y = _info.opponentInfantry3Y;
-    relay.opponentInfantry4X = _info.opponentInfantry4X;
-    relay.opponentInfantry4Y = _info.opponentInfantry4Y;
-    relay.opponentAerialX = _info.opponentAerialX;
-    relay.opponentAerialY = _info.opponentAerialY;
-    relay.opponentSentryX = _info.opponentSentryX;
-    relay.opponentSentryY = _info.opponentSentryY;
+    if ((_info.validMask & RadioInfoWaveRxPacket::POSITION_VALID) != 0U) {
+        relay.opponentHeroX = _info.opponentHeroX;
+        relay.opponentHeroY = _info.opponentHeroY;
+        relay.opponentEngineerX = _info.opponentEngineerX;
+        relay.opponentEngineerY = _info.opponentEngineerY;
+        relay.opponentInfantry3X = _info.opponentInfantry3X;
+        relay.opponentInfantry3Y = _info.opponentInfantry3Y;
+        relay.opponentInfantry4X = _info.opponentInfantry4X;
+        relay.opponentInfantry4Y = _info.opponentInfantry4Y;
+        relay.opponentAerialX = _info.opponentAerialX;
+        relay.opponentAerialY = _info.opponentAerialY;
+        relay.opponentSentryX = _info.opponentSentryX;
+        relay.opponentSentryY = _info.opponentSentryY;
+    }
 
-    relay.opponentHeroHP = _info.opponentHeroHP;
-    relay.opponentEngineerHP = _info.opponentEngineerHP;
-    relay.opponentInfantry3HP = _info.opponentInfantry3HP;
-    relay.opponentInfantry4HP = _info.opponentInfantry4HP;
-    relay.reservedHP = _info.reservedHP;
-    relay.opponentSentryHP = _info.opponentSentryHP;
+    if ((_info.validMask & RadioInfoWaveRxPacket::HP_VALID) != 0U) {
+        relay.opponentHeroHP = _info.opponentHeroHP;
+        relay.opponentEngineerHP = _info.opponentEngineerHP;
+        relay.opponentInfantry3HP = _info.opponentInfantry3HP;
+        relay.opponentInfantry4HP = _info.opponentInfantry4HP;
+        relay.reservedHP = _info.reservedHP;
+        relay.opponentSentryHP = _info.opponentSentryHP;
+    }
 
-    relay.opponentHeroBulletRemaining = _info.opponentHeroBulletRemaining;
-    relay.opponentInfantry3BulletRemaining =
-            _info.opponentInfantry3BulletRemaining;
-    relay.opponentInfantry4BulletRemaining =
-            _info.opponentInfantry4BulletRemaining;
-    relay.opponentAerialBulletRemaining =
-            _info.opponentAerialBulletRemaining;
-    relay.opponentSentryBulletRemaining =
-            _info.opponentSentryBulletRemaining;
+    if ((_info.validMask & RadioInfoWaveRxPacket::BULLET_REMAINING_VALID) != 0U) {
+        relay.opponentHeroBulletRemaining = _info.opponentHeroBulletRemaining;
+        relay.opponentInfantry3BulletRemaining =
+                _info.opponentInfantry3BulletRemaining;
+        relay.opponentInfantry4BulletRemaining =
+                _info.opponentInfantry4BulletRemaining;
+        relay.opponentAerialBulletRemaining =
+                _info.opponentAerialBulletRemaining;
+        relay.opponentSentryBulletRemaining =
+                _info.opponentSentryBulletRemaining;
+    }
 
-    relay.opponentCoinRemain = _info.opponentCoinRemain;
-    relay.opponentCumulativeCoin = _info.opponentCumulativeCoin;
-    relay.opponentMacroStatus = _info.opponentMacroStatus;
+    if ((_info.validMask & RadioInfoWaveRxPacket::MACRO_STATUS_VALID) != 0U) {
+        relay.opponentCoinRemain = _info.opponentCoinRemain;
+        relay.opponentCumulativeCoin = _info.opponentCumulativeCoin;
+        relay.opponentMacroStatus = _info.opponentMacroStatus;
+    }
 
-    relay.opponentHeroRegenerationBuff = _info.opponentHeroRegenerationBuff;
-    relay.opponentHeroHeatCoolingBuff = _info.opponentHeroHeatCoolingBuff;
-    relay.opponentHeroPositiveDefenceBuff =
-            _info.opponentHeroPositiveDefenceBuff;
-    relay.opponentHeroNegativeDefenceBuff =
-            _info.opponentHeroNegativeDefenceBuff;
-    relay.opponentHeroAttackBuff = _info.opponentHeroAttackBuff;
+    if ((_info.validMask & RadioInfoWaveRxPacket::BUFF_VALID) != 0U) {
+        relay.opponentHeroRegenerationBuff = _info.opponentHeroRegenerationBuff;
+        relay.opponentHeroHeatCoolingBuff = _info.opponentHeroHeatCoolingBuff;
+        relay.opponentHeroPositiveDefenceBuff =
+                _info.opponentHeroPositiveDefenceBuff;
+        relay.opponentHeroNegativeDefenceBuff =
+                _info.opponentHeroNegativeDefenceBuff;
+        relay.opponentHeroAttackBuff = _info.opponentHeroAttackBuff;
 
-    relay.opponentEngineerRegenerationBuff =
-            _info.opponentEngineerRegenerationBuff;
-    relay.opponentEngineerHeatCoolingBuff =
-            _info.opponentEngineerHeatCoolingBuff;
-    relay.opponentEngineerPositiveDefenceBuff =
-            _info.opponentEngineerPositiveDefenceBuff;
-    relay.opponentEngineerNegativeDefenceBuff =
-            _info.opponentEngineerNegativeDefenceBuff;
-    relay.opponentEngineerAttackBuff = _info.opponentEngineerAttackBuff;
+        relay.opponentEngineerRegenerationBuff =
+                _info.opponentEngineerRegenerationBuff;
+        relay.opponentEngineerHeatCoolingBuff =
+                _info.opponentEngineerHeatCoolingBuff;
+        relay.opponentEngineerPositiveDefenceBuff =
+                _info.opponentEngineerPositiveDefenceBuff;
+        relay.opponentEngineerNegativeDefenceBuff =
+                _info.opponentEngineerNegativeDefenceBuff;
+        relay.opponentEngineerAttackBuff = _info.opponentEngineerAttackBuff;
 
-    relay.opponentInfantry3RegenerationBuff =
-            _info.opponentInfantry3RegenerationBuff;
-    relay.opponentInfantry3HeatCoolingBuff =
-            _info.opponentInfantry3HeatCoolingBuff;
-    relay.opponentInfantry3PositiveDefenceBuff =
-            _info.opponentInfantry3PositiveDefenceBuff;
-    relay.opponentInfantry3NegativeDefenceBuff =
-            _info.opponentInfantry3NegativeDefenceBuff;
-    relay.opponentInfantry3AttackBuff = _info.opponentInfantry3AttackBuff;
+        relay.opponentInfantry3RegenerationBuff =
+                _info.opponentInfantry3RegenerationBuff;
+        relay.opponentInfantry3HeatCoolingBuff =
+                _info.opponentInfantry3HeatCoolingBuff;
+        relay.opponentInfantry3PositiveDefenceBuff =
+                _info.opponentInfantry3PositiveDefenceBuff;
+        relay.opponentInfantry3NegativeDefenceBuff =
+                _info.opponentInfantry3NegativeDefenceBuff;
+        relay.opponentInfantry3AttackBuff = _info.opponentInfantry3AttackBuff;
 
-    relay.opponentInfantry4RegenerationBuff =
-            _info.opponentInfantry4RegenerationBuff;
-    relay.opponentInfantry4HeatCoolingBuff =
-            _info.opponentInfantry4HeatCoolingBuff;
-    relay.opponentInfantry4PositiveDefenceBuff =
-            _info.opponentInfantry4PositiveDefenceBuff;
-    relay.opponentInfantry4NegativeDefenceBuff =
-            _info.opponentInfantry4NegativeDefenceBuff;
-    relay.opponentInfantry4AttackBuff = _info.opponentInfantry4AttackBuff;
+        relay.opponentInfantry4RegenerationBuff =
+                _info.opponentInfantry4RegenerationBuff;
+        relay.opponentInfantry4HeatCoolingBuff =
+                _info.opponentInfantry4HeatCoolingBuff;
+        relay.opponentInfantry4PositiveDefenceBuff =
+                _info.opponentInfantry4PositiveDefenceBuff;
+        relay.opponentInfantry4NegativeDefenceBuff =
+                _info.opponentInfantry4NegativeDefenceBuff;
+        relay.opponentInfantry4AttackBuff = _info.opponentInfantry4AttackBuff;
 
-    relay.opponentSentryRegenerationBuff =
-            _info.opponentSentryRegenerationBuff;
-    relay.opponentSentryHeatCoolingBuff =
-            _info.opponentSentryHeatCoolingBuff;
-    relay.opponentSentryPositiveDefenceBuff =
-            _info.opponentSentryPositiveDefenceBuff;
-    relay.opponentSentryNegativeDefenceBuff =
-            _info.opponentSentryNegativeDefenceBuff;
-    relay.opponentSentryAttackBuff = _info.opponentSentryAttackBuff;
-    relay.opponentSentryPosture = _info.opponentSentryPosture;
+        relay.opponentSentryRegenerationBuff =
+                _info.opponentSentryRegenerationBuff;
+        relay.opponentSentryHeatCoolingBuff =
+                _info.opponentSentryHeatCoolingBuff;
+        relay.opponentSentryPositiveDefenceBuff =
+                _info.opponentSentryPositiveDefenceBuff;
+        relay.opponentSentryNegativeDefenceBuff =
+                _info.opponentSentryNegativeDefenceBuff;
+        relay.opponentSentryAttackBuff = _info.opponentSentryAttackBuff;
+        relay.opponentSentryPosture = _info.opponentSentryPosture;
+    }
     return relay;
 }
 

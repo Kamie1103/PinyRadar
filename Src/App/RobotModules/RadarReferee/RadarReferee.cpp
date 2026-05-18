@@ -701,7 +701,9 @@ void forwardRadioInfoToReferee(RadioLink &_radioLink,
     }
 
     radioInfoRelayScratch = makeRadioInfoRelayData(radioInfoWaveScratch);
-    if (radioInfoRelayScratch.validMask == 0U) {
+    const RadioInfoRelayData_s emptyRelay{};
+    if (std::memcmp(&radioInfoRelayScratch, &emptyRelay,
+                    sizeof(radioInfoRelayScratch)) == 0) {
         return;
     }
 
