@@ -32,6 +32,7 @@ inline constexpr uint16_t RADAR_CONFIG_VALID_RADAR_INFO = 0x0008U;
 inline constexpr uint16_t RADAR_CONFIG_VALID_GAME_STATUS = 0x0010U;
 inline constexpr uint32_t OPPONENT_KEY_DUPLICATE_WINDOW_MS = 10000U;
 inline constexpr uint32_t DECODED_RADIO_PASSWORD_FORWARD_PERIOD_MS = 5000U;
+inline constexpr uint32_t RADIO_INFO_POSITION_STABLE_MIN_UPDATES = 2U;
 inline constexpr std::array<uint16_t, FRIENDLY_ROBOT_RECEIVER_COUNT>
         RED_FRIENDLY_ROBOT_RECEIVERS = { 1U, 2U, 3U, 4U, 5U, 6U, 7U };
 inline constexpr std::array<uint16_t, FRIENDLY_ROBOT_RECEIVER_COUNT>
@@ -469,42 +470,67 @@ inline constexpr bool positionUnavailable(uint16_t _x, uint16_t _y)
     return _x == 0U && _y == 0U;
 }
 
+inline constexpr bool radioInfoPositionValid(
+        const RadioInfoWaveRxPacket::ProtoData_s &_info)
+{
+    return (_info.validMask & RadioInfoWaveRxPacket::POSITION_VALID) != 0U;
+}
+
+inline constexpr bool radioInfoPositionStable(
+        const RadioInfoWaveRxPacket::ProtoData_s &_info,
+        uint32_t _consecutiveValidUpdates)
+{
+    return radioInfoPositionValid(_info) &&
+           _consecutiveValidUpdates >= RADIO_INFO_POSITION_STABLE_MIN_UPDATES;
+}
+
+inline void applyRadioPosition(uint16_t &_mapX, uint16_t &_mapY,
+                               uint16_t _radioX, uint16_t _radioY,
+                               bool _preferRadio)
+{
+    if (_preferRadio || positionUnavailable(_mapX, _mapY)) {
+        _mapX = _radioX;
+        _mapY = _radioY;
+    }
+}
+
+inline void applyRadioPositionFusion(
+        REFEREE::MapRobotData_s &_map,
+        const RadioInfoWaveRxPacket::ProtoData_s &_info,
+        bool _preferRadio)
+{
+    if (!radioInfoPositionValid(_info)) {
+        return;
+    }
+
+    applyRadioPosition(_map.enemyHeroPositionX, _map.enemyHeroPositionY,
+                       _info.opponentHeroX, _info.opponentHeroY,
+                       _preferRadio);
+    applyRadioPosition(_map.enemyEngineerPositionX,
+                       _map.enemyEngineerPositionY,
+                       _info.opponentEngineerX, _info.opponentEngineerY,
+                       _preferRadio);
+    applyRadioPosition(_map.enemyInfantry3PositionX,
+                       _map.enemyInfantry3PositionY,
+                       _info.opponentInfantry3X, _info.opponentInfantry3Y,
+                       _preferRadio);
+    applyRadioPosition(_map.enemyInfantry4PositionX,
+                       _map.enemyInfantry4PositionY,
+                       _info.opponentInfantry4X, _info.opponentInfantry4Y,
+                       _preferRadio);
+    applyRadioPosition(_map.enemyDronePositionX, _map.enemyDronePositionY,
+                       _info.opponentAerialX, _info.opponentAerialY,
+                       _preferRadio);
+    applyRadioPosition(_map.enemySentryPositionX, _map.enemySentryPositionY,
+                       _info.opponentSentryX, _info.opponentSentryY,
+                       _preferRadio);
+}
+
 inline void applyRadioPositionFallback(
         REFEREE::MapRobotData_s &_map,
         const RadioInfoWaveRxPacket::ProtoData_s &_info)
 {
-    if ((_info.validMask & RadioInfoWaveRxPacket::POSITION_VALID) == 0U) {
-        return;
-    }
-
-    if (positionUnavailable(_map.enemyHeroPositionX, _map.enemyHeroPositionY)) {
-        _map.enemyHeroPositionX = _info.opponentHeroX;
-        _map.enemyHeroPositionY = _info.opponentHeroY;
-    }
-    if (positionUnavailable(_map.enemyEngineerPositionX,
-                            _map.enemyEngineerPositionY)) {
-        _map.enemyEngineerPositionX = _info.opponentEngineerX;
-        _map.enemyEngineerPositionY = _info.opponentEngineerY;
-    }
-    if (positionUnavailable(_map.enemyInfantry3PositionX,
-                            _map.enemyInfantry3PositionY)) {
-        _map.enemyInfantry3PositionX = _info.opponentInfantry3X;
-        _map.enemyInfantry3PositionY = _info.opponentInfantry3Y;
-    }
-    if (positionUnavailable(_map.enemyInfantry4PositionX,
-                            _map.enemyInfantry4PositionY)) {
-        _map.enemyInfantry4PositionX = _info.opponentInfantry4X;
-        _map.enemyInfantry4PositionY = _info.opponentInfantry4Y;
-    }
-    if (positionUnavailable(_map.enemyDronePositionX, _map.enemyDronePositionY)) {
-        _map.enemyDronePositionX = _info.opponentAerialX;
-        _map.enemyDronePositionY = _info.opponentAerialY;
-    }
-    if (positionUnavailable(_map.enemySentryPositionX,
-                            _map.enemySentryPositionY)) {
-        _map.enemySentryPositionX = _info.opponentSentryX;
-        _map.enemySentryPositionY = _info.opponentSentryY;
-    }
+    applyRadioPositionFusion(_map, _info, false);
 }
 
 inline constexpr bool refereeMaskHasCmd(uint32_t _receivedMask,

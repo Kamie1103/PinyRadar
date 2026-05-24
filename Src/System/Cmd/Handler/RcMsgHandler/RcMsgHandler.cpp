@@ -109,7 +109,7 @@ template <RCDevType_e DEV_TYPE> void RcMsgHandler<DEV_TYPE>::masterHandle()
 
         // switchRight determines primary control mode
         // DOWN = STOP (highest priority, motor disable)
-        // MID  = local control (STOP/RUN/INSPECT depending on switchLeft)
+        // MID  = local control (STOP/RUN depending on switchLeft)
         // UP   = AUTO (vision/PC control)
         switch (rcData->switchRight) {
         case ET08A::Sw_e::DOWN:
@@ -121,9 +121,9 @@ template <RCDevType_e DEV_TYPE> void RcMsgHandler<DEV_TYPE>::masterHandle()
         case ET08A::Sw_e::MID:
             // switchLeft DOWN = RUN (LD/RD knob position control)
             // switchLeft MID  = STOP (physical default)
-            // switchLeft UP   = INSPECT (auto sweep)
+            // switchLeft UP   = STOP (sweep mode removed)
             if (rcData->switchLeft == ET08A::Sw_e::UP) {
-                gMsg.state = GIMBAL::FSMState_e::INSPECT;
+                gMsg.state = GIMBAL::FSMState_e::STOP;
                 gMsg.yaw = 0.0f;
                 gMsg.pitch = 0.0f;
             } else if (rcData->switchLeft == ET08A::Sw_e::DOWN) {

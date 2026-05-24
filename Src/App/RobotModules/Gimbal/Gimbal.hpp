@@ -4,7 +4,7 @@
 #include "TopicRouter.hpp"
 
 namespace GIMBAL {
-enum class FSMState_e : uint8_t { STOP = 1, LAUNCH, RUN, AUTO, INSPECT = 5 };
+enum class FSMState_e : uint8_t { STOP = 1, LAUNCH, RUN, AUTO };
 enum class AttackTargetType_e : uint8_t { ARMOR = 0, BUFF };
 }
 

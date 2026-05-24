@@ -258,7 +258,6 @@ Standard::Standard()
     msg.state = FSMState_e::STOP;
 
     this->stateFactory_.addState(FSMState_e::AUTO, std::make_unique<AutoState>(this));
-    this->stateFactory_.addState(FSMState_e::INSPECT, std::make_unique<InspectState>(this));
     this->stateFactory_.addState(FSMState_e::STOP, std::make_unique<StopState>(this));
     this->stateFactory_.addState(FSMState_e::RUN, std::make_unique<RunState>(this));
     this->stateFactory_.init(this->stateFactory_.getNextState(FSMState_e::STOP));
@@ -269,7 +268,7 @@ Standard::Standard()
 void Standard::clampTargets()
 {
     targetPitchRad_ = std::clamp(targetPitchRad_, PITCH_LIMIT_MIN_RAD, PITCH_LIMIT_MAX_RAD);
-    targetYawRad_ = clampInspectAxisTarget(targetYawRad_, YAW_LIMIT_RIGHT_RAD, YAW_LIMIT_LEFT_RAD);
+    targetYawRad_ = clampAxisTarget(targetYawRad_, YAW_LIMIT_RIGHT_RAD, YAW_LIMIT_LEFT_RAD);
 }
 
 FSMState_e Standard::controlState() const { return controlStateCmd_; }
@@ -766,14 +765,15 @@ void Standard::ctrlYaw(float _targetYawRad)
 
 void Standard::updateVisionFeedback()
 {
-    auto &txData = vision.setData();
-    txData.timestamp = xTaskGetTickCount();
-    if (motors_.yaw != nullptr) {
-        txData.angleYaw = radiansToDegrees(motors_.yaw->pos());
-    }
-    if (motors_.pitch != nullptr) {
-        txData.anglePitch = radiansToDegrees(motors_.pitch->pos());
-    }
+    // Vision feedback TX is temporarily paused.
+    // auto &txData = vision.setData();
+    // txData.timestamp = xTaskGetTickCount();
+    // if (motors_.yaw != nullptr) {
+    //     txData.angleYaw = radiansToDegrees(motors_.yaw->pos());
+    // }
+    // if (motors_.pitch != nullptr) {
+    //     txData.anglePitch = radiansToDegrees(motors_.pitch->pos());
+    // }
 }
 
 void Standard::stop()
@@ -801,16 +801,11 @@ void Standard::enter()
         targetPitchRad_ = motors_.pitch->pos();
     }
     if (motors_.yaw != nullptr) {
-        targetYawRad_ = clampInspectAxisTarget(motors_.yaw->pos(), YAW_LIMIT_RIGHT_RAD,
-                                               YAW_LIMIT_LEFT_RAD);
+        targetYawRad_ = clampAxisTarget(motors_.yaw->pos(), YAW_LIMIT_RIGHT_RAD,
+                                        YAW_LIMIT_LEFT_RAD);
     }
     targetPitchRad_ = std::clamp(targetPitchRad_, PITCH_LIMIT_MIN_RAD,
                                  PITCH_LIMIT_MAX_RAD);
-    inspectYawToLeft_ = true;
-    inspectPitchToHigh_ = true;
-    if (controlStateCmd_ == FSMState_e::INSPECT) {
-        targetPitchRad_ = PITCH_LIMIT_MAX_RAD;
-    }
 
     lastControlTick_ = xTaskGetTickCount();
 }
@@ -867,38 +862,6 @@ void Standard::runPositionControl()
     lastControlTick_ = now;
 }
 
-void Standard::runInspectControl()
-{
-    if (motors_.pitch == nullptr || motors_.yaw == nullptr) {
-        return;
-    }
-
-    const uint32_t now = xTaskGetTickCount();
-    if ((now - lastControlTick_) < pdMS_TO_TICKS(2)) {
-        return;
-    }
-
-    const InspectAxisEndpointTarget_s yawTarget = resolveInspectAxisEndpointTarget(
-            inspectYawToLeft_, motors_.yaw->pos(), YAW_LIMIT_RIGHT_RAD,
-            YAW_LIMIT_LEFT_RAD, INSPECT_ARRIVE_TOL_RAD);
-    targetYawRad_ = yawTarget.targetRad;
-    inspectYawToLeft_ = yawTarget.toUpper;
-
-    const InspectAxisEndpointTarget_s pitchTarget = resolveInspectAxisEndpointTarget(
-            inspectPitchToHigh_, motors_.pitch->pos(), PITCH_LIMIT_MIN_RAD,
-            PITCH_LIMIT_MAX_RAD, INSPECT_ARRIVE_TOL_RAD);
-    targetPitchRad_ = pitchTarget.targetRad;
-    inspectPitchToHigh_ = pitchTarget.toUpper;
-
-    motors_.pitch->cmdPosVel(targetPitchRad_, INSPECT_PITCH_SPEED_RADPS,
-                             PITCH_LIMIT_MIN_RAD,
-                             PITCH_LIMIT_MAX_RAD);
-    motors_.yaw->cmdPosVel(targetYawRad_, INSPECT_YAW_SPEED_RADPS,
-                           YAW_LIMIT_RIGHT_RAD, YAW_LIMIT_LEFT_RAD);
-    lastControlTick_ = now;
-}
-
-
 void Standard::update(void *_param)
 {
     updateGimbalErrorDebug(motors_.pitch, motors_.yaw);
@@ -934,7 +897,7 @@ void Standard::update(void *_param)
         msg.state = controlStateCmd_;
     }
 
-    // Only apply vision control in AUTO state; in RUN/INSPECT state, RC controls
+    // Only apply vision control in AUTO state; RUN uses RC controls.
     if (controlStateCmd_ == FSMState_e::AUTO) {
         applyVisionControl();
     }

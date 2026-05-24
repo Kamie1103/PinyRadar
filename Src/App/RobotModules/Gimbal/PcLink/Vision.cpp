@@ -8,8 +8,8 @@
 using namespace GIMBAL;
 
 namespace GIMBAL::DebugData {
-VisionTxPacket::ProtoData_s visionTx{};
-VisionRxPacket::ProtoData_s visionRx{};
+// VisionTxPacket::ProtoData_s visionTx{};
+// VisionRxPacket::ProtoData_s visionRx{};
 PINYMOTOR::Data_s yawMotor{};
 PINYMOTOR::Data_s pitchMotor{};
 GimbalErrorDebug_s gimbalError{};
@@ -25,7 +25,12 @@ volatile bool yawMotorResetRequest = false;
 volatile bool pitchMotorResetRequest = false;
 } // namespace GIMBAL::DebugData
 
-Vision::Vision() : TxPacket<VisionTxPacket>(500.f) { registerCallback(); }
+Vision::Vision() : TxPacket<VisionTxPacket>(500.f)
+{
+    COMM::TxPacket<VisionTxPacket>::stop();
+    COMM::RxPacket<VisionRxPacket, 3>::stop();
+    // registerCallback();
+}
 
 bool Vision::receiverOnline(float _minFreqHz, uint32_t _timeoutMs) const
 {
@@ -34,30 +39,33 @@ bool Vision::receiverOnline(float _minFreqHz, uint32_t _timeoutMs) const
 
 void Vision::transmit(uint8_t *_buf, uint16_t _len)
 {
-    if (_len == VisionTxPacket::LEN) {
-        VisionTxPacket::Data_u frame{};
-        std::memcpy(frame.bytes, _buf, sizeof(frame.bytes));
-        VisionTxPacket::decompress(frame, DebugData::visionTx);
-    }
-
-    if (Usb::instance().send(_buf, _len) == 0) {
-        pcState = PCState_e::ONLINE;
-    } else {
-        pcState = PCState_e::OFFLINE;
-    }
+    (void)_buf;
+    (void)_len;
+    pcState = PCState_e::OFFLINE;
+    // if (_len == VisionTxPacket::LEN) {
+    //     VisionTxPacket::Data_u frame{};
+    //     std::memcpy(frame.bytes, _buf, sizeof(frame.bytes));
+    //     VisionTxPacket::decompress(frame, DebugData::visionTx);
+    // }
+    //
+    // if (Usb::instance().send(_buf, _len) == 0) {
+    //     pcState = PCState_e::ONLINE;
+    // } else {
+    //     pcState = PCState_e::OFFLINE;
+    // }
 }
 
 void Vision::registerCallback()
 {
-    Usb::instance().registerCallback([this](uint8_t *_buf, uint16_t _len) {
-        VisionRxPacket::Data_u frame{};
-        for (uint16_t i = 0; i < _len; ++i) {
-            if (rxAssembler_.push(_buf[i], frame)) {
-                VisionRxPacket::decompress(frame, DebugData::visionRx);
-                if (xQueueSend(this->queue_, frame.bytes, 0) != pdTRUE) {
-                    this->noteRxDrop();
-                }
-            }
-        }
-    });
+    // Usb::instance().registerCallback([this](uint8_t *_buf, uint16_t _len) {
+    //     VisionRxPacket::Data_u frame{};
+    //     for (uint16_t i = 0; i < _len; ++i) {
+    //         if (rxAssembler_.push(_buf[i], frame)) {
+    //             VisionRxPacket::decompress(frame, DebugData::visionRx);
+    //             if (xQueueSend(this->queue_, frame.bytes, 0) != pdTRUE) {
+    //                 this->noteRxDrop();
+    //             }
+    //         }
+    //     }
+    // });
 }

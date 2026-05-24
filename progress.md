@@ -103,6 +103,24 @@
 - `RadarLink` now records the latest raw USB callback bytes before radar parsing; `RadarLink` and `RadioLink` record accepted full frames and parser rejects without changing protocol logic.
 - Verification after USB raw debug instrumentation: the syntax probe passed, `git diff --check`, `arm-none-eabi-g++ @build/codex-standard-syntax.rsp`, `arm-none-eabi-g++ @build/codex-vision-syntax.rsp`, and `cmake --build build` returned success. Memory use: DTCMRAM 115560 B / 128 KB, RAM 49312 B / 128 KB, FLASH 282292 B / 896 KB. `ctest --test-dir build --output-on-failure` still reports no registered tests.
 
+## 2026-05-24 Stable Radio Coordinate Priority
+- User confirmed the implementation口径: stable radio coordinates should take priority, while radio coordinates should fill missing radar robot coordinates; friendly coordinates remain radar-sourced.
+- Started TDD pass with planned pure helper coverage before wiring the runtime forwarding path.
+- Added tests in `test/gimbal/test_gimbal_packet_flow.cpp` for stable radio override and radar-gap fallback.
+- RED was verified with an ARM syntax probe failing on missing `RADAR_REFEREE::applyRadioPositionFusion`.
+- Implemented `applyRadioPositionFusion`, `radioInfoPositionStable`, and runtime consecutive-valid radio-position tracking. `forwardRadarMapToClientsViaReferee()` now uses radio positions as primary enemy coordinates once stable, fills radar gaps otherwise, and can send radio-only enemy coordinates when radar is offline but radio is stable.
+- GREEN checks so far: ARM syntax probe passed after implementation, and `cmake --build build --target PinyCore` passed.
+- Final verification: `cmake --build build --target PinyCore` passed, `ctest --test-dir build --output-on-failure` completed with no registered tests, and scoped `git diff --check` passed with LF/CRLF warnings only.
+
+## 2026-05-24 Remove Inspect Mode And Pause Vision Data Exchange
+- User confirmed the split plan after noting the change touches more than three files.
+- Started TDD-style guard checks before production edits. Current scan shows inspect mode still present in `Gimbal.hpp`, `State.hpp`, `Standard.hpp/.cpp`, and tests; `visionTx/visionRx` snapshots still present in `VisionPacketImpl.hpp`, `Vision.cpp`, and tests.
+- RED guard failed for the expected reason: active inspect mode code and active `visionTx/visionRx` debug snapshot code were still present.
+- Removed `INSPECT` from the gimbal FSM, state transitions, Standard registration/control code, ET08A RC entry, and obsolete inspect tests. The former yaw clamp helper is now `clampAxisTarget`.
+- Commented out `visionTx`/`visionRx` debug globals and snapshot writes. Vision construction now stops the inherited TX/RX registrations and no longer registers the USB RX callback; `transmit()` is a no-op that leaves the PC state offline.
+- Verification: static removal guard passed before cleanup, `rg` found no active inspect-mode symbols, `cmake --build build --target PinyCore` passed, and `ctest --test-dir build --output-on-failure` reported no registered tests.
+- Host Catch2 build could not be run because the existing `build-test` directory lacks `build.ninja` and no host C++ compiler (`g++`, `clang++`, or `cl`) is on PATH. A manual ARM syntax probe for the host test file is blocked by pre-existing test/header issues (`CHECK` macro collision and unrelated stale radar/gimbal assertions).
+
 ## 2026-05-15 Upper Computer To Referee Serial Path Audit
 - User asked to check whether upper-computer receive through referee UART transmit is connected and whether the sent data matches the protocol/PDF plus interaction-data bandwidth constraints.
 - Started a read-only audit plan; no production code changes yet.

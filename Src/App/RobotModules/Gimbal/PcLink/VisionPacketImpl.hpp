@@ -237,8 +237,8 @@ struct GimbalErrorDebug_s {
 };
 
 namespace DebugData {
-extern VisionTxPacket::ProtoData_s visionTx;
-extern VisionRxPacket::ProtoData_s visionRx;
+// extern VisionTxPacket::ProtoData_s visionTx;
+// extern VisionRxPacket::ProtoData_s visionRx;
 extern PINYMOTOR::Data_s yawMotor;
 extern PINYMOTOR::Data_s pitchMotor;
 extern GimbalErrorDebug_s gimbalError;

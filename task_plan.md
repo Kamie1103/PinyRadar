@@ -3,6 +3,40 @@
 ## Goal
 Make the current gimbal vision/control and PC packet flow easier to understand, debug, and extend while preserving the existing project framework and user work.
 
+## 2026-05-24 Prefer Stable Radio Coordinates
+
+### Goal
+Use decoded radio positions as the primary enemy-coordinate source when radio position data is stable, and use radio positions to fill radar-coordinate gaps when radar sees only part of the robot set.
+
+### Scope
+- Add pure map-fusion helpers and focused tests.
+- Update radar map forwarding to prefer stable radio positions.
+- Keep friendly coordinates radar-sourced because radio packets only carry opponent positions.
+- Preserve unrelated user changes.
+
+### Phases
+- [complete] Phase 1: Add RED coverage for stable radio preference and radar-gap fallback.
+- [complete] Phase 2: Implement radio/radar position fusion helpers.
+- [complete] Phase 3: Wire stable radio preference into referee map forwarding.
+- [complete] Phase 4: Build/static verification and record remaining test gaps.
+
+## 2026-05-24 Remove Inspect Mode And Pause Vision Data Exchange
+
+### Goal
+Remove the gimbal inspect mode and temporarily disable vision TX/RX debug/data exchange while keeping packet types available for later restoration.
+
+### Scope
+- Remove `INSPECT` state registration, transitions, control implementation, helpers, and tests.
+- Temporarily comment out `visionTx`/`visionRx` debug globals and the places that write those snapshots.
+- Pause USB vision RX callback queuing and vision TX USB send path without deleting packet definitions.
+- Preserve unrelated user changes.
+
+### Phases
+- [complete] Phase 1: Add/verify a failing guard for the requested removals.
+- [complete] Phase 2: Remove inspect mode code and obsolete tests.
+- [complete] Phase 3: Comment/pause vision TX/RX exchange.
+- [complete] Phase 4: Build/static verification and summarize edge cases.
+
 ## Scope
 - Clarify packet direction and naming for camera vision and PC/radar communication.
 - Improve vision packet validation and state visibility.

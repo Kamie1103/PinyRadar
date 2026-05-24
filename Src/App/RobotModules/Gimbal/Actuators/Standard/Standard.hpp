@@ -37,53 +37,14 @@ inline constexpr uint32_t VISION_SETZERO_DEBOUNCE_MS = 50U;
 inline constexpr uint32_t VISION_MOTOR_RESET_DEBOUNCE_MS = 50U;
 inline constexpr uint32_t VISION_COMMAND_COOLDOWN_MS = 1000U;
 
-inline constexpr float INSPECT_YAW_SPEED_RADPS = 0.8f;
-inline constexpr float INSPECT_PITCH_SPEED_RADPS = INSPECT_YAW_SPEED_RADPS;
-inline constexpr float INSPECT_ARRIVE_TOL_RAD = 0.02f;
-
 inline constexpr float RC_MAX_SPEED_RADPS = 2.0f;
 
-struct InspectAxisEndpointTarget_s {
-    float targetRad = 0.0f;
-    bool toUpper = true;
-};
-
-constexpr float clampInspectAxisTarget(float _targetRad, float _lowerLimitRad,
-                                       float _upperLimitRad)
+constexpr float clampAxisTarget(float _targetRad, float _lowerLimitRad,
+                                float _upperLimitRad)
 {
     const float minRad = std::min(_lowerLimitRad, _upperLimitRad);
     const float maxRad = std::max(_lowerLimitRad, _upperLimitRad);
     return std::clamp(_targetRad, minRad, maxRad);
-}
-
-constexpr bool inspectEndpointReached(bool _toUpper, float _measuredRad, float _targetRad,
-                                      float _arriveTolRad)
-{
-    const float arriveTolRad = std::max(_arriveTolRad, 0.0f);
-    return _toUpper ? _measuredRad >= (_targetRad - arriveTolRad) :
-                      _measuredRad <= (_targetRad + arriveTolRad);
-}
-
-constexpr InspectAxisEndpointTarget_s resolveInspectAxisEndpointTarget(bool _toUpper,
-                                                                       float _measuredRad,
-                                                                       float _lowerLimitRad,
-                                                                       float _upperLimitRad,
-                                                                       float _arriveTolRad)
-{
-    const float minRad = std::min(_lowerLimitRad, _upperLimitRad);
-    const float maxRad = std::max(_lowerLimitRad, _upperLimitRad);
-    InspectAxisEndpointTarget_s result{
-        .targetRad = _toUpper ? maxRad : minRad,
-        .toUpper = _toUpper,
-    };
-
-    if (inspectEndpointReached(result.toUpper, _measuredRad, result.targetRad,
-                               _arriveTolRad)) {
-        result.toUpper = !result.toUpper;
-        result.targetRad = result.toUpper ? maxRad : minRad;
-    }
-
-    return result;
 }
 
 constexpr float mapRcKnobToTarget(uint16_t _rawValue, uint16_t _rawMin,
@@ -185,7 +146,6 @@ public:
     void enter();
     void update(void *_param);
     void runPositionControl();
-    void runInspectControl();
     FSMState_e controlState() const;
 
 private:
@@ -239,8 +199,6 @@ private:
     bool commandCooldownLatched_ = false;
     bool motorErrorStopLatched_ = false;
     bool targetSlewLimitLatched_ = false;
-    bool inspectYawToLeft_ = true;
-    bool inspectPitchToHigh_ = true;
     uint32_t pendingFaultEvents_ = 0U;
     uint32_t lastVisionRxTick_ = 0U;
     uint32_t lastVisionPcTimestamp_ = 0U;

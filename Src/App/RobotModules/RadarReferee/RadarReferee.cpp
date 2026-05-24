@@ -82,6 +82,9 @@ REFEREE::RobotInteractionData_s robotInteractionScratch{};
 RadioInfoWaveRxPacket::ProtoData_s radioInfoWaveScratch{};
 RadioInfoRelayData_s radioInfoRelayScratch{};
 RefereeRawFrame_s rawRefereeForwardScratch{};
+uint32_t radioPositionObservedUpdateCount = 0U;
+uint32_t radioPositionObservedTick = 0U;
+uint32_t radioPositionConsecutiveValidUpdates = 0U;
 
 struct RefereeSnapshot_s {
     REFEREE::RefereeProt_s data{};
@@ -520,15 +523,41 @@ void updateRefereeStatusLink(RefereeStatusLink &_statusLink)
             refereeBridgeStatus, refereeStatusSeq++, static_cast<bool>(referee));
 }
 
-void forwardRadarMapToReferee(RadarLink &_radarLink,
-                              RadioLink &_radioLink,
-                              const RefereeSnapshot_s &_referee)
+bool radioInfoPositionStableForMap(
+        const RadioInfoWaveRxPacket::ProtoData_s &_info,
+        uint32_t _updateCount, uint32_t _lastTick, uint32_t _now)
+{
+    const bool recent =
+            _updateCount != 0U &&
+            (_now - _lastTick) <= pdMS_TO_TICKS(RADIO_INFO_RX_TIMEOUT_MS);
+    if (!recent || !radioInfoPositionValid(_info)) {
+        radioPositionConsecutiveValidUpdates = 0U;
+        radioPositionObservedUpdateCount = _updateCount;
+        radioPositionObservedTick = _lastTick;
+        return false;
+    }
+
+    if (_updateCount != radioPositionObservedUpdateCount) {
+        const bool continuous =
+                radioPositionConsecutiveValidUpdates != 0U &&
+                (_lastTick - radioPositionObservedTick) <=
+                        pdMS_TO_TICKS(RADIO_INFO_RX_TIMEOUT_MS);
+        radioPositionConsecutiveValidUpdates =
+                continuous ? radioPositionConsecutiveValidUpdates + 1U : 1U;
+        radioPositionObservedUpdateCount = _updateCount;
+        radioPositionObservedTick = _lastTick;
+    }
+
+    return radioInfoPositionStable(_info,
+                                   radioPositionConsecutiveValidUpdates);
+}
+
+void forwardRadarMapToClientsViaReferee(RadarLink &_radarLink,
+                                        RadioLink &_radioLink,
+                                        const RefereeSnapshot_s &_referee)
 {
     const uint32_t now = xTaskGetTickCount();
     if ((now - lastRadarMapTxTick) < pdMS_TO_TICKS(RADAR_MAP_TX_PERIOD_MS)) {
-        return;
-    }
-    if (!_radarLink.onlineWithin(RADAR_LINK_RX_TIMEOUT_MS)) {
         return;
     }
 
@@ -537,15 +566,40 @@ void forwardRadarMapToReferee(RadarLink &_radarLink,
         return;
     }
 
-    auto map = makeRadarMapRobotData(_radarLink.data());
+    const bool radarOnline = _radarLink.onlineWithin(RADAR_LINK_RX_TIMEOUT_MS);
     uint32_t infoWaveUpdateCount = 0U;
     uint32_t infoWaveLastTick = 0U;
-    if (_radioLink.snapshotInfoWave(radioInfoWaveScratch, infoWaveUpdateCount,
-                                    infoWaveLastTick) &&
-        infoWaveUpdateCount != 0U &&
-        (now - infoWaveLastTick) <= pdMS_TO_TICKS(RADIO_INFO_RX_TIMEOUT_MS)) {
-        applyRadioPositionFallback(map, radioInfoWaveScratch);
+    const bool radioRecent =
+            _radioLink.snapshotInfoWave(radioInfoWaveScratch,
+                                        infoWaveUpdateCount,
+                                        infoWaveLastTick) &&
+            infoWaveUpdateCount != 0U &&
+            (now - infoWaveLastTick) <=
+                    pdMS_TO_TICKS(RADIO_INFO_RX_TIMEOUT_MS);
+    const bool preferRadio =
+            radioRecent &&
+            radioInfoPositionStableForMap(
+                    radioInfoWaveScratch, infoWaveUpdateCount, infoWaveLastTick,
+                    now);
+
+    if (!radioRecent) {
+        static_cast<void>(radioInfoPositionStableForMap(
+                radioInfoWaveScratch, infoWaveUpdateCount, infoWaveLastTick,
+                now));
     }
+
+    if (!radarOnline && !preferRadio) {
+        return;
+    }
+
+    auto map = radarOnline ? makeRadarMapRobotData(_radarLink.data()) :
+                             REFEREE::MapRobotData_s{};
+    if (radioRecent) {
+        applyRadioPositionFusion(map, radioInfoWaveScratch, preferRadio);
+    }
+    // 0x0305 is the protocol-defined radar mini-map packet.
+    // The radar sends it to the referee system, which then forwards it to all
+    // friendly operator clients. No per-client receiverId is required here.
     if (!sendRefereeDataGuarded(
                 static_cast<uint16_t>(
                         REFEREE::CmdId_e::RADAR_TARGET_POSITIONX),
@@ -707,8 +761,7 @@ void forwardRadioInfoToReferee(RadioLink &_radioLink,
         return;
     }
 
-    const auto &receivers = senderId >= 100U ? BLUE_FRIENDLY_ROBOT_RECEIVERS :
-                                               RED_FRIENDLY_ROBOT_RECEIVERS;
+    const auto &receivers = friendlyRobotReceiversForRadar(senderId);
     const uint16_t receiverId = receivers[nextRadioInfoReceiverIndex];
     robotInteractionScratch = {};
     robotInteractionScratch.dataCmdId = RADIO_INFO_RELAY_CMD_ID;
@@ -995,7 +1048,7 @@ void RadarReferee::update()
     updateRadarFeedbackFromReferee(radarLink, refereeSnapshot);
     updateRadarConfigFromReferee(radarConfigLink, refereeSnapshot);
     updateRadioModeFromReferee(radioLink, refereeSnapshot);
-    forwardRadarMapToReferee(radarLink, radioLink, refereeSnapshot);
+    forwardRadarMapToClientsViaReferee(radarLink, radioLink, refereeSnapshot);
     forwardRadarAutonomousToReferee(radarLink, radioLink, refereeSnapshot);
     forwardRadioInfoToReferee(radioLink, refereeSnapshot);
     forwardRawRefereeFrameToReferee(radioLink);

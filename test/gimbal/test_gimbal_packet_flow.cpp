@@ -326,6 +326,84 @@ TEST_CASE("radar referee route maps radar coordinates to 0x0305 map data",
     REQUIRE(map.allySentryPositionX == 1500U);
 }
 
+TEST_CASE("stable radio positions override radar opponent coordinates",
+          "[referee][radar][radio]")
+{
+    PcRxPacket::ProtoData_s radar{};
+    radar.enemyHeroPositionX = 100U;
+    radar.enemyHeroPositionY = 200U;
+    radar.enemySentryPositionX = 700U;
+    radar.enemySentryPositionY = 800U;
+    radar.allyHeroPositionX = 900U;
+    radar.allyHeroPositionY = 1000U;
+
+    RadioInfoWaveRxPacket::ProtoData_s radio{};
+    radio.validMask = RadioInfoWaveRxPacket::POSITION_VALID;
+    radio.opponentHeroX = 110U;
+    radio.opponentHeroY = 210U;
+    radio.opponentEngineerX = 310U;
+    radio.opponentEngineerY = 410U;
+    radio.opponentSentryX = 710U;
+    radio.opponentSentryY = 810U;
+
+    auto map = RADAR_REFEREE::makeRadarMapRobotData(radar);
+    RADAR_REFEREE::applyRadioPositionFusion(map, radio, true);
+
+    REQUIRE(map.enemyHeroPositionX == 110U);
+    REQUIRE(map.enemyHeroPositionY == 210U);
+    REQUIRE(map.enemyEngineerPositionX == 310U);
+    REQUIRE(map.enemyEngineerPositionY == 410U);
+    REQUIRE(map.enemySentryPositionX == 710U);
+    REQUIRE(map.enemySentryPositionY == 810U);
+    REQUIRE(map.allyHeroPositionX == 900U);
+    REQUIRE(map.allyHeroPositionY == 1000U);
+}
+
+TEST_CASE("radio positions fill radar opponent coordinate gaps",
+          "[referee][radar][radio]")
+{
+    PcRxPacket::ProtoData_s radar{};
+    radar.enemyHeroPositionX = 100U;
+    radar.enemyHeroPositionY = 200U;
+    radar.enemySentryPositionX = 700U;
+    radar.enemySentryPositionY = 800U;
+    radar.allySentryPositionX = 1500U;
+    radar.allySentryPositionY = 1600U;
+
+    RadioInfoWaveRxPacket::ProtoData_s radio{};
+    radio.validMask = RadioInfoWaveRxPacket::POSITION_VALID;
+    radio.opponentHeroX = 110U;
+    radio.opponentHeroY = 210U;
+    radio.opponentEngineerX = 310U;
+    radio.opponentEngineerY = 410U;
+    radio.opponentInfantry3X = 510U;
+    radio.opponentInfantry3Y = 610U;
+    radio.opponentInfantry4X = 520U;
+    radio.opponentInfantry4Y = 620U;
+    radio.opponentAerialX = 530U;
+    radio.opponentAerialY = 630U;
+    radio.opponentSentryX = 710U;
+    radio.opponentSentryY = 810U;
+
+    auto map = RADAR_REFEREE::makeRadarMapRobotData(radar);
+    RADAR_REFEREE::applyRadioPositionFusion(map, radio, false);
+
+    REQUIRE(map.enemyHeroPositionX == 100U);
+    REQUIRE(map.enemyHeroPositionY == 200U);
+    REQUIRE(map.enemyEngineerPositionX == 310U);
+    REQUIRE(map.enemyEngineerPositionY == 410U);
+    REQUIRE(map.enemyInfantry3PositionX == 510U);
+    REQUIRE(map.enemyInfantry3PositionY == 610U);
+    REQUIRE(map.enemyInfantry4PositionX == 520U);
+    REQUIRE(map.enemyInfantry4PositionY == 620U);
+    REQUIRE(map.enemyDronePositionX == 530U);
+    REQUIRE(map.enemyDronePositionY == 630U);
+    REQUIRE(map.enemySentryPositionX == 700U);
+    REQUIRE(map.enemySentryPositionY == 800U);
+    REQUIRE(map.allySentryPositionX == 1500U);
+    REQUIRE(map.allySentryPositionY == 1600U);
+}
+
 TEST_CASE("radio info relay strips coordinates and fits a 0x0301 payload",
           "[referee][radio]")
 {
@@ -733,14 +811,6 @@ TEST_CASE("pc rx stream assembler accepts a packet split across USB chunks", "[p
     REQUIRE(parsed.content.enemyHeroPositionX == 123U);
 }
 
-TEST_CASE("gimbal debug namespace exposes watch-friendly packet snapshots", "[debug]")
-{
-    STATIC_REQUIRE(std::is_same_v<decltype(GIMBAL::DebugData::visionRx),
-                                  VisionRxPacket::ProtoData_s>);
-    STATIC_REQUIRE(std::is_same_v<decltype(GIMBAL::DebugData::visionTx),
-                                  VisionTxPacket::ProtoData_s>);
-}
-
 TEST_CASE("radar referee debug namespace exposes packet snapshots", "[debug]")
 {
     STATIC_REQUIRE(std::is_same_v<decltype(RADAR_REFEREE::DebugData::radarRx),
@@ -933,13 +1003,13 @@ TEST_CASE("vision target command clamps finite angles to software limits",
                  Catch::Matchers::WithinAbs(GIMBAL::PITCH_LIMIT_MAX_RAD, 1.0e-5f));
 }
 
-TEST_CASE("inspect limiter clamps yaw linearly around the configured zero", "[gimbal]")
+TEST_CASE("axis target clamp keeps yaw within software limits", "[gimbal]")
 {
-    REQUIRE_THAT(GIMBAL::clampInspectAxisTarget(3.13f, GIMBAL::YAW_LIMIT_RIGHT_RAD,
-                                                GIMBAL::YAW_LIMIT_LEFT_RAD),
+    REQUIRE_THAT(GIMBAL::clampAxisTarget(3.13f, GIMBAL::YAW_LIMIT_RIGHT_RAD,
+                                         GIMBAL::YAW_LIMIT_LEFT_RAD),
                  Catch::Matchers::WithinAbs(GIMBAL::YAW_LIMIT_LEFT_RAD, 1.0e-5f));
-    REQUIRE_THAT(GIMBAL::clampInspectAxisTarget(-3.13f, GIMBAL::YAW_LIMIT_RIGHT_RAD,
-                                                GIMBAL::YAW_LIMIT_LEFT_RAD),
+    REQUIRE_THAT(GIMBAL::clampAxisTarget(-3.13f, GIMBAL::YAW_LIMIT_RIGHT_RAD,
+                                         GIMBAL::YAW_LIMIT_LEFT_RAD),
                  Catch::Matchers::WithinAbs(GIMBAL::YAW_LIMIT_RIGHT_RAD, 1.0e-5f));
 }
 
@@ -1019,45 +1089,4 @@ TEST_CASE("maita active angle reply policy retries and expires stale feedback",
     REQUIRE_FALSE(MTMotor::multiTurnAngleFeedbackExpired(799U, 600U, 200U));
     REQUIRE(MTMotor::multiTurnAngleFeedbackExpired(800U, 600U, 200U));
     REQUIRE(MTMotor::multiTurnAngleFeedbackExpired(100U, 0xFFFF'FFF0U, 100U));
-}
-
-TEST_CASE("inspect endpoint target reverses only after feedback reaches the endpoint", "[gimbal]")
-{
-    const auto pitchHold = GIMBAL::resolveInspectAxisEndpointTarget(
-            true, 0.0f, GIMBAL::PITCH_LIMIT_MIN_RAD,
-            GIMBAL::PITCH_LIMIT_MAX_RAD, GIMBAL::INSPECT_ARRIVE_TOL_RAD);
-    REQUIRE(pitchHold.toUpper);
-    REQUIRE_THAT(pitchHold.targetRad,
-                 Catch::Matchers::WithinAbs(GIMBAL::PITCH_LIMIT_MAX_RAD, 1.0e-5f));
-
-    const auto pitchReverse = GIMBAL::resolveInspectAxisEndpointTarget(
-            true, GIMBAL::PITCH_LIMIT_MAX_RAD - 0.005f,
-            GIMBAL::PITCH_LIMIT_MIN_RAD, GIMBAL::PITCH_LIMIT_MAX_RAD,
-            GIMBAL::INSPECT_ARRIVE_TOL_RAD);
-    REQUIRE_FALSE(pitchReverse.toUpper);
-    REQUIRE_THAT(pitchReverse.targetRad,
-                 Catch::Matchers::WithinAbs(GIMBAL::PITCH_LIMIT_MIN_RAD, 1.0e-5f));
-
-    const auto pitchOvershoot = GIMBAL::resolveInspectAxisEndpointTarget(
-            false, GIMBAL::PITCH_LIMIT_MIN_RAD - 0.02f,
-            GIMBAL::PITCH_LIMIT_MIN_RAD, GIMBAL::PITCH_LIMIT_MAX_RAD,
-            GIMBAL::INSPECT_ARRIVE_TOL_RAD);
-    REQUIRE(pitchOvershoot.toUpper);
-    REQUIRE_THAT(pitchOvershoot.targetRad,
-                 Catch::Matchers::WithinAbs(GIMBAL::PITCH_LIMIT_MAX_RAD, 1.0e-5f));
-
-    const auto yawHold = GIMBAL::resolveInspectAxisEndpointTarget(
-            true, 0.0f, GIMBAL::YAW_LIMIT_RIGHT_RAD,
-            GIMBAL::YAW_LIMIT_LEFT_RAD, GIMBAL::INSPECT_ARRIVE_TOL_RAD);
-    REQUIRE(yawHold.toUpper);
-    REQUIRE_THAT(yawHold.targetRad,
-                 Catch::Matchers::WithinAbs(GIMBAL::YAW_LIMIT_LEFT_RAD, 1.0e-5f));
-
-    const auto yawReverse = GIMBAL::resolveInspectAxisEndpointTarget(
-            true, GIMBAL::YAW_LIMIT_LEFT_RAD - 0.005f,
-            GIMBAL::YAW_LIMIT_RIGHT_RAD, GIMBAL::YAW_LIMIT_LEFT_RAD,
-            GIMBAL::INSPECT_ARRIVE_TOL_RAD);
-    REQUIRE_FALSE(yawReverse.toUpper);
-    REQUIRE_THAT(yawReverse.targetRad,
-                 Catch::Matchers::WithinAbs(GIMBAL::YAW_LIMIT_RIGHT_RAD, 1.0e-5f));
 }

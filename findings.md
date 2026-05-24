@@ -1,5 +1,15 @@
 # Findings
 
+## 2026-05-24 Stable Radio Coordinate Priority
+- Current `forwardRadarMapToClientsViaReferee()` requires radar USB RX to be online before sending `0x0305`, then builds map data from `RadarLink::data()`.
+- Existing `applyRadioPositionFallback()` only fills enemy/opponent map coordinates that are `(0,0)` from `RadioInfoWaveRxPacket`; it does not prefer radio when radio updates are stable.
+- `RadioInfoWaveRxPacket` carries opponent coordinates only: hero, engineer, infantry3, infantry4, aerial, and sentry. Friendly map coordinates still need to come from radar.
+
+## 2026-05-24 Remove Inspect Mode And Pause Vision Data Exchange
+- Inspect mode is concentrated in `Gimbal.hpp`, `Actuators/Standard/State/State.hpp`, `Standard.hpp`, `Standard.cpp`, and two gimbal host tests.
+- `visionTx` and `visionRx` debug snapshots are declared in `VisionPacketImpl.hpp`, defined in `Vision.cpp`, written from `Vision::transmit()` and the USB receive callback, and asserted by one host test.
+- Packet type definitions (`VisionTxPacket`, `VisionRxPacket`) are still used by the `Vision` link class and control code, so pausing transfer should not delete packet definitions.
+
 ## Current Packet Direction
 - `Src/App/RobotModules/Gimbal/Vision/packet.hpp` contains PC/radar protocol-style data:
   - `ReceivePacket`: data the PC receives, so from the embedded side this is TX.

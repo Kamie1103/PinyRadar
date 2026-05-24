@@ -2,7 +2,7 @@
 
 GraphedExpression="yawMotor.multipCirAng", DisplayFormat=DISPLAY_FORMAT_DEC, Color=#e56a6f, Show=0
 GraphedExpression="pitchMotor.multipCirAng", Color=#35792b, Show=0
-GraphedExpression="radarRx.radarCmd", DisplayFormat=DISPLAY_FORMAT_DEC, Color=#769dda
+GraphedExpression="radarRx.radarCmd", Color=#769dda
 OpenDocument="main.c", FilePath="D:/PROJECT/Piny/PinyRadar/Src/Common/Soc/stm32h723/hal/Core/Src/main.c", Line=71
 OpenDocument="Daemons.cpp", FilePath="D:/PROJECT/Piny/PinyRadar/Src/System/Daemons/Daemons.cpp", Line=0
 OpenDocument="Hardfault.cpp", FilePath="D:/PROJECT/Piny/PinyRadar/Src/Utils/Hardfault/Hardfault.cpp", Line=0
@@ -14,14 +14,14 @@ OpenDocument="AppManager.cpp", FilePath="D:/PROJECT/Piny/PinyRadar/Src/App/AppMa
 OpenDocument="PinyCore.cpp", FilePath="D:/PROJECT/Piny/PinyRadar/Src/PinyCore.cpp", Line=0
 OpenToolbar="Debug", Floating=0, x=0, y=0
 OpenWindow="Watched Data 1", DockArea=RIGHT, x=0, y=0, w=699, h=947, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
-OpenWindow="Data Sampling", DockArea=LEFT, x=0, y=0, w=994, h=213, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0, VisibleTab=0, UniformSampleSpacing=0
-OpenWindow="Timeline", DockArea=LEFT, x=0, y=1, w=994, h=519, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=1, DataPaneShown=1, PowerPaneShown=0, CodePaneShown=0, PinCursor="Cursor Movable", TimePerDiv="200 ms", TimeStampFormat="Time", DataGraphDrawAsPoints=0, DataGraphLegendShown=1, DataGraphUniformSampleSpacing=0, DataGraphLegendPosition="662;336", DataGraphShowNamesAtCursor=0, PowerGraphDrawAsPoints=0, PowerGraphLegendShown=0, PowerGraphAvgFilterTime=Off, PowerGraphAvgFilterLen=Off, PowerGraphUniformSampleSpacing=0, PowerGraphLegendPosition="820;-4", CodeGraphLegendShown=0, CodeGraphLegendPosition="826;0"
-OpenWindow="Console", DockArea=LEFT, x=0, y=2, w=994, h=213, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
+OpenWindow="Data Sampling", DockArea=LEFT, x=0, y=0, w=994, h=226, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0, VisibleTab=0, UniformSampleSpacing=0
+OpenWindow="Timeline", DockArea=LEFT, x=0, y=1, w=994, h=493, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=1, DataPaneShown=1, PowerPaneShown=0, CodePaneShown=0, PinCursor="Cursor Movable", TimePerDiv="200 ms", TimeStampFormat="Time", DataGraphDrawAsPoints=0, DataGraphLegendShown=1, DataGraphUniformSampleSpacing=0, DataGraphLegendPosition="662;310", DataGraphShowNamesAtCursor=0, PowerGraphDrawAsPoints=0, PowerGraphLegendShown=0, PowerGraphAvgFilterTime=Off, PowerGraphAvgFilterLen=Off, PowerGraphUniformSampleSpacing=0, PowerGraphLegendPosition="824;0", CodeGraphLegendShown=0, CodeGraphLegendPosition="830;0"
+OpenWindow="Console", DockArea=LEFT, x=0, y=2, w=994, h=226, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
 SmartViewPlugin="", Page="", Toolbar="Hidden", Window="SmartView 1"
 TableHeader="Data Sampling Table", SortCol="None", SortOrder="ASCENDING", VisibleCols=["Index";"Time";" yawMotor.multipCirAng";" pitchMotor.multipCirAng";" radarRx.radarCmd"], ColWidths=[100;100;100;100;100]
-TableHeader="Data Sampling Setup", SortCol="Expression", SortOrder="ASCENDING", VisibleCols=["Expression";"Type";"Value";"Min";"Max";"Average";"# Changes";"Min. Change";"Max. Change"], ColWidths=[182;105;100;112;119;100;100;100;100]
+TableHeader="Data Sampling Setup", SortCol="Expression", SortOrder="ASCENDING", VisibleCols=["Expression";"Type";"Value";"Min";"Max";"Average";"# Changes";"Min. Change";"Max. Change"], ColWidths=[182;105;100;100;100;100;100;100;107]
 TableHeader="Power Sampling", SortCol="None", SortOrder="ASCENDING", VisibleCols=["Index";"Time";"Ch 0"], ColWidths=[100;100;100]
-TableHeader="Watched Data 1", SortCol="Expression", SortOrder="ASCENDING", VisibleCols=["Expression";"Value";"Location";"Refresh";"Access"], ColWidths=[217;123;100;344;100]
+TableHeader="Watched Data 1", SortCol="Expression", SortOrder="ASCENDING", VisibleCols=["Expression";"Value";"Location";"Refresh";"Access"], ColWidths=[217;123;100;259;100]
 TableHeader="RegisterSelectionDialog", SortCol="None", SortOrder="ASCENDING", VisibleCols=[], ColWidths=[]
 TableHeader="TargetExceptionDialog", SortCol="Name", SortOrder="ASCENDING", VisibleCols=["Name";"Value";"Address";"Description"], ColWidths=[200;100;100;359]
 WatchedExpression="g_dac8563Data", RefreshRate=5, Window=Watched Data 1
